@@ -1,0 +1,22 @@
+.planning-fields {
+  display: grid;
+  gap: 8px;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 8px 0;
+  border: none;
+}
+
+.planning-fields label {
+  display: grid;
+  gap: 4px;
+}
+
+.planning-fields .card-chips .text-input {
+  width: auto;
+  max-width: 100%;
+}
+
+.planning-fields > .chip {
+  justify-self: start;
+}
