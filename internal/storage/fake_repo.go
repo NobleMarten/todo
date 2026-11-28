@@ -81,7 +81,10 @@ func (fr *FakeRepo) stats(id int) *model.Stats {
 func (fr *FakeRepo) CreateTask(_ context.Context, userID int, nt NewTask) (model.Task, error) {
 	fr.mu.Lock()
 	defer fr.mu.Unlock()
+	return fr.createTask(userID, nt)
+}
 
+func (fr *FakeRepo) createTask(userID int, nt NewTask) (model.Task, error) {
 	if err := fr.checkRefs(userID, nt.ProjectID, nt.ParentID); err != nil {
 		return model.Task{}, err
 	}
@@ -94,6 +97,10 @@ func (fr *FakeRepo) CreateTask(_ context.Context, userID int, nt NewTask) (model
 	}
 	now := fr.now()
 	task := model.Task{
+		TaskTiming: model.TaskTiming{
+			StartsAt: clonePtr(nt.StartsAt), DurationMinutes: clonePtr(nt.DurationMinutes),
+			Pinned: nt.Pinned, ExcludeFromAutoPlan: nt.ExcludeFromAutoPlan,
+		},
 		ID:           id,
 		UserID:       userID,
 		Title:        nt.Title,
@@ -172,6 +179,9 @@ func (fr *FakeRepo) PatchTask(_ context.Context, userID, id int, p TaskPatch) (m
 	if i < 0 {
 		return model.Task{}, model.ErrNotFound
 	}
+	if p.ExpectedRevision != nil && fr.Tasks[i].Revision != *p.ExpectedRevision {
+		return model.Task{}, model.ErrTaskRevisionConflict
+	}
 	var projectID, parentID *int
 	if p.ProjectID.Set {
 		projectID = p.ProjectID.Value
@@ -182,9 +192,14 @@ func (fr *FakeRepo) PatchTask(_ context.Context, userID, id int, p TaskPatch) (m
 	if err := fr.checkRefs(userID, projectID, parentID); err != nil {
 		return model.Task{}, err
 	}
+	var snapshot []model.Task
+	if p.NextOccurrence != nil {
+		snapshot = slices.Clone(fr.Tasks)
+	}
 	now := fr.now()
 	t := &fr.Tasks[i]
 	t.UpdatedAt = now
+	t.Revision++
 	if p.Title != nil {
 		t.Title = *p.Title
 	}
@@ -217,13 +232,37 @@ func (fr *FakeRepo) PatchTask(_ context.Context, userID, id int, p TaskPatch) (m
 		t.DueDate = clonePtr(p.DueDate.Value)
 	}
 	if p.ScheduledFor.Set {
+		sameDate := p.ScheduledFor.Value == nil && t.ScheduledFor == nil ||
+			p.ScheduledFor.Value != nil && eqPtr(t.ScheduledFor, *p.ScheduledFor.Value)
+		if !p.StartsAt.Set && !sameDate {
+			t.StartsAt = nil
+			t.Pinned = false
+		}
 		t.ScheduledFor = clonePtr(p.ScheduledFor.Value)
+	}
+	if p.StartsAt.Set {
+		t.StartsAt = clonePtr(p.StartsAt.Value)
+	}
+	if p.DurationMinutes.Set {
+		t.DurationMinutes = clonePtr(p.DurationMinutes.Value)
+	}
+	if p.Pinned != nil {
+		t.Pinned = *p.Pinned
+	}
+	if p.ExcludeFromAutoPlan != nil {
+		t.ExcludeFromAutoPlan = *p.ExcludeFromAutoPlan
 	}
 	if p.Note.Set {
 		t.Note = clonePtr(p.Note.Value)
 	}
 	if p.Repeat.Set {
 		t.Repeat = clonePtr(p.Repeat.Value)
+	}
+	if p.NextOccurrence != nil {
+		if _, err := fr.createTask(userID, p.NextOccurrence(*t)); err != nil {
+			fr.Tasks = snapshot
+			return model.Task{}, err
+		}
 	}
 	return fr.getTask(userID, id)
 }
@@ -264,14 +303,22 @@ func (fr *FakeRepo) PlanDay(_ context.Context, userID int, date model.Date, add,
 			if movedLater(fr.Tasks[i].ScheduledFor, &date) {
 				fr.Tasks[i].Postponed++
 			}
+			if !eqPtr(fr.Tasks[i].ScheduledFor, date) {
+				fr.Tasks[i].StartsAt = nil
+				fr.Tasks[i].Pinned = false
+			}
 			fr.Tasks[i].ScheduledFor = &date
 			fr.Tasks[i].UpdatedAt = now
+			fr.Tasks[i].Revision++
 		}
 	}
 	for _, id := range remove {
 		if i := fr.taskIndex(userID, id); i >= 0 && eqPtr(fr.Tasks[i].ScheduledFor, date) {
 			fr.Tasks[i].ScheduledFor = nil
+			fr.Tasks[i].StartsAt = nil
+			fr.Tasks[i].Pinned = false
 			fr.Tasks[i].UpdatedAt = now
+			fr.Tasks[i].Revision++
 		}
 	}
 	return nil

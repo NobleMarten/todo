@@ -60,6 +60,7 @@ type TaskQuery struct {
 
 // NewTask — поля новой задачи; валидацию и наследование проекта от родителя делает сервис.
 type NewTask struct {
+	model.TaskTiming
 	Title        string
 	Priority     string
 	ProjectID    *int
@@ -74,20 +75,31 @@ type NewTask struct {
 // у остальных полей null означает «очистить», и нужен model.Opt.
 // done_at репозиторий выставляет сам вслед за Done; смена ProjectID переносит и подзадачи.
 type TaskPatch struct {
-	Title        *string
-	Done         *bool
-	Priority     *string
-	ProjectID    model.Opt[int]
-	ParentID     model.Opt[int]
-	DueDate      model.Opt[model.Date]
-	ScheduledFor model.Opt[model.Date]
-	Note         model.Opt[string]
-	Repeat       model.Opt[string]
+	ExpectedRevision    *int64
+	StartsAt            model.Opt[time.Time]
+	DurationMinutes     model.Opt[int]
+	Pinned              *bool
+	ExcludeFromAutoPlan *bool
+	// NextOccurrence builds the repeat copy from the updated task inside the same transaction.
+	NextOccurrence func(model.Task) NewTask
+	Title          *string
+	Done           *bool
+	Priority       *string
+	ProjectID      model.Opt[int]
+	ParentID       model.Opt[int]
+	DueDate        model.Opt[model.Date]
+	ScheduledFor   model.Opt[model.Date]
+	Note           model.Opt[string]
+	Repeat         model.Opt[string]
 }
 
 func (p TaskPatch) Empty() bool {
 	return p.Title == nil && p.Done == nil && p.Priority == nil && !p.ProjectID.Set &&
-		!p.ParentID.Set && !p.DueDate.Set && !p.ScheduledFor.Set && !p.Note.Set && !p.Repeat.Set
+		!p.ParentID.Set && !p.DueDate.Set && !p.ScheduledFor.Set && !p.Note.Set && !p.Repeat.Set && !p.EditsTiming()
+}
+
+func (p TaskPatch) EditsTiming() bool {
+	return p.StartsAt.Set || p.DurationMinutes.Set || p.Pinned != nil || p.ExcludeFromAutoPlan != nil
 }
 
 type ProjectPatch struct {

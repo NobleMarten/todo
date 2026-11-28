@@ -20,11 +20,12 @@ const (
 type TaskService struct {
 	tasks    storage.TaskRepo
 	projects storage.ProjectRepo
+	settings *PlanningSettingsService
 	loc      *time.Location // таймзона приложения (APP_TZ): в ней считаются «сегодня» и границы дней
 }
 
-func NewTaskService(tasks storage.TaskRepo, projects storage.ProjectRepo, loc *time.Location) *TaskService {
-	return &TaskService{tasks: tasks, projects: projects, loc: loc}
+func NewTaskService(tasks storage.TaskRepo, projects storage.ProjectRepo, loc *time.Location, settings *PlanningSettingsService) *TaskService {
+	return &TaskService{tasks: tasks, projects: projects, loc: loc, settings: settings}
 }
 
 func ValidateTitle(title string) (string, error) {
@@ -115,6 +116,12 @@ func (s *TaskService) Add(ctx context.Context, userID int, nt storage.NewTask) (
 		}
 	}
 
+	if err := validateTaskInterval(nt.TaskTiming); err != nil {
+		return model.Task{}, err
+	}
+	if err := s.validateTaskStart(ctx, userID, nt.ScheduledFor, nt.StartsAt); err != nil {
+		return model.Task{}, err
+	}
 	return s.tasks.CreateTask(ctx, userID, nt)
 }
 
@@ -187,6 +194,10 @@ func (s *TaskService) Patch(ctx context.Context, userID int, id int, p storage.T
 		return model.Task{}, err
 	}
 
+	if err := s.prepareTimingPatch(ctx, userID, current, &p); err != nil {
+		return model.Task{}, err
+	}
+
 	if p.Done != nil {
 		if *p.Done && current.Done {
 			return model.Task{}, model.ErrAlreadyDone
@@ -235,26 +246,30 @@ func (s *TaskService) Patch(ctx context.Context, userID int, id int, p storage.T
 		return model.Task{}, fmt.Errorf("%w: subtasks cannot repeat", model.ErrInvalidRepeat)
 	}
 
-	// Выполнили повторяющуюся — правило уезжает на следующую задачу, у выполненной остаётся история.
-	// Если снять с неё галочку, она станет обычной: вторая копия не появится.
+	// Выполнение и создание повтора используют одну транзакцию. Ревизия защищает
+	// проверку текущего done и repeat от параллельной правки.
+	if p.Done != nil {
+		p.ExpectedRevision = &current.Revision
+	}
 	if p.Done != nil && *p.Done && repeat != nil {
+		rule, err := model.ParseRepeat(*repeat)
+		if err != nil {
+			return model.Task{}, err
+		}
 		p.Repeat = model.Opt[string]{Set: true}
-	}
-	done, err := s.tasks.PatchTask(ctx, userID, id, p)
-	if err != nil {
-		return model.Task{}, err
-	}
-	if p.Done != nil && *p.Done && repeat != nil {
-		if err := s.spawnNext(ctx, userID, done, *repeat); err != nil {
-			// следующая не создалась — откатываем выполнение, чтобы правило не потерялось
-			_, _ = s.tasks.PatchTask(ctx, userID, id, storage.TaskPatch{
-				Done:   ptrTo(false),
-				Repeat: model.Opt[string]{Set: true, Value: repeat},
-			})
-			return model.Task{}, fmt.Errorf("create next occurrence: %w", err)
+		today := model.Today(s.loc)
+		p.NextOccurrence = func(done model.Task) storage.NewTask {
+			scheduled, due := nextDates(done, rule, today)
+			return storage.NewTask{
+				TaskTiming: model.TaskTiming{
+					DurationMinutes: done.DurationMinutes, ExcludeFromAutoPlan: done.ExcludeFromAutoPlan,
+				},
+				Title: done.Title, Priority: done.Priority, ProjectID: done.ProjectID,
+				DueDate: due, ScheduledFor: scheduled, Note: done.Note, Repeat: repeat,
+			}
 		}
 	}
-	return done, nil
+	return s.tasks.PatchTask(ctx, userID, id, p)
 }
 
 func ptrTo[T any](v T) *T { return &v }
@@ -288,25 +303,6 @@ func nextDates(t model.Task, rule model.Repeat, today model.Date) (scheduled, du
 		scheduled = &next
 	}
 	return scheduled, due
-}
-
-// spawnNext создаёт следующую копию выполненной повторяющейся задачи (без подзадач).
-func (s *TaskService) spawnNext(ctx context.Context, userID int, done model.Task, repeat string) error {
-	rule, err := model.ParseRepeat(repeat)
-	if err != nil {
-		return err
-	}
-	scheduled, due := nextDates(done, rule, model.Today(s.loc))
-	_, err = s.tasks.CreateTask(ctx, userID, storage.NewTask{
-		Title:        done.Title,
-		Priority:     done.Priority,
-		ProjectID:    done.ProjectID,
-		DueDate:      due,
-		ScheduledFor: scheduled,
-		Note:         done.Note,
-		Repeat:       &repeat,
-	})
-	return err
 }
 
 func (s *TaskService) Delete(ctx context.Context, userID int, id int) error {

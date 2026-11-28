@@ -1,13 +1,16 @@
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { AnimatePresence } from 'framer-motion'
 import { Link } from 'react-router-dom'
+import { errorText } from '../api/client'
 import { planningSettingsApi } from '../api/planningSettings'
 import { PlanningSettingsForm } from '../components/PlanningSettingsForm'
+import { createTask } from '../api/tasks'
 import type { Project, Task } from '../api/types'
 import { AnimatedRow } from '../components/AnimatedRow'
 import { DoneRow } from '../components/DoneRow'
 import { EmptyState } from '../components/EmptyState'
 import { ProgressRing } from '../components/ProgressRing'
+import { QuickAdd } from '../components/QuickAdd'
 import { Logo } from '../components/ScreenHeader'
 import { TaskRow } from '../components/TaskRow'
 import { TaskRun } from '../components/TaskRun'
@@ -20,6 +23,12 @@ import { useDay } from '../hooks/useDay'
 import { useProjects } from '../hooks/useProjects'
 import { dayHeading, greeting, shortDate } from '../lib/date'
 import { PRIORITY_LABEL, daySummary } from '../lib/format'
+import type { QuickParse } from '../lib/quickAdd'
+import { notifyChanged } from '../lib/sync'
+
+const PlanningDemo = import.meta.env.DEV && import.meta.env.VITE_PLANNING_DEMO === '1'
+  ? lazy(() => import('../components/PlanningDemo'))
+  : null
 
 /**
  * Экран «Сегодня» (макет A1): прогресс дня, фокус — первая задача плана, красный блок
@@ -39,7 +48,7 @@ export function TodayScreen() {
     moveToToday,
     reorderPlanned,
   } = useDay()
-  const { all: projects } = useProjects()
+  const { all: projects, projects: activeProjects } = useProjects()
   const [showDone, setShowDone] = useState(false)
 
   const projectById = new Map(projects.map((p) => [p.id, p]))
@@ -56,6 +65,7 @@ export function TodayScreen() {
           <Logo />
         </div>
         <DayHeader done={0} total={0} late={0} pending />
+        <TodayQuickAdd projects={activeProjects} />
         <TodayPlanningSettings />
         {error ? (
           <ErrorState message={error} onRetry={() => reload()} />
@@ -84,6 +94,7 @@ export function TodayScreen() {
         <Logo />
       </div>
       <DayHeader done={doneCount} total={total} late={late.length} />
+      <TodayQuickAdd projects={activeProjects} />
       <TodayPlanningSettings />
 
       {error && (
@@ -149,6 +160,7 @@ export function TodayScreen() {
               run={plan}
               today={today}
               draggable
+              hideScheduledDate
               projectById={projectById}
               onToggle={toggle}
               onSetDue={setDue}
@@ -161,6 +173,12 @@ export function TodayScreen() {
             добавить из списков
           </Link>
         </section>
+      )}
+
+      {PlanningDemo && (
+        <Suspense fallback={null}>
+          <PlanningDemo key={today} date={today} />
+        </Suspense>
       )}
 
       {doneCount > 0 && (
@@ -195,6 +213,40 @@ function TodayPlanningSettings() {
       </div>
       {open && <PlanningSettingsForm api={planningSettingsApi} />}
     </section>
+  )
+}
+
+function TodayQuickAdd({ projects }: { projects: Project[] }) {
+  const [error, setError] = useState<string | null>(null)
+
+  const add = async (input: QuickParse) => {
+    setError(null)
+    try {
+      const task = await createTask({
+        title: input.title,
+        project_id: input.project?.id,
+        priority: input.priority,
+        due_date: input.dueDate,
+        scheduled_for: input.scheduledFor,
+        repeat: input.repeat,
+      })
+      notifyChanged()
+      return {
+        hint: task.scheduled_for
+          ? `добавлено на ${shortDate(task.scheduled_for)}`
+          : `добавлено в «${input.project?.name ?? 'входящие'}»`,
+      }
+    } catch (err) {
+      setError(errorText(err, 'не удалось добавить задачу'))
+      return null
+    }
+  }
+
+  return (
+    <div className="task-section">
+      <QuickAdd inline projects={projects} placeholder="добавить задачу" label="новая задача" onAdd={add} />
+      {error && <p className="inline-error" role="alert">{error}</p>}
+    </div>
   )
 }
 

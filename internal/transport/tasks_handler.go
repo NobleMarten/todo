@@ -3,32 +3,44 @@ package transport
 import (
 	"fmt"
 	"net/http"
+	"regexp"
+	"strconv"
+	"time"
 	"todo/internal/model"
 	"todo/internal/service"
 	"todo/internal/storage"
 )
 
 type CreateTaskRequest struct {
-	Title        string      `json:"title"`
-	Priority     string      `json:"priority"`
-	ProjectID    *int        `json:"project_id"`
-	ParentID     *int        `json:"parent_id"`
-	DueDate      *model.Date `json:"due_date"`
-	ScheduledFor *model.Date `json:"scheduled_for"`
-	Repeat       *string     `json:"repeat"`
+	StartsAt            *string         `json:"starts_at"`
+	DurationMinutes     *int            `json:"duration_minutes"`
+	Pinned              model.Opt[bool] `json:"pinned"`
+	ExcludeFromAutoPlan model.Opt[bool] `json:"exclude_from_auto_plan"`
+	Title               string          `json:"title"`
+	Priority            string          `json:"priority"`
+	ProjectID           *int            `json:"project_id"`
+	ParentID            *int            `json:"parent_id"`
+	DueDate             *model.Date     `json:"due_date"`
+	ScheduledFor        *model.Date     `json:"scheduled_for"`
+	Repeat              *string         `json:"repeat"`
 }
 
 // PatchTaskRequest: отсутствующий ключ — не трогать, null — очистить (см. model.Opt).
 type PatchTaskRequest struct {
-	Title        model.Opt[string]     `json:"title"`
-	Done         model.Opt[bool]       `json:"done"`
-	Priority     model.Opt[string]     `json:"priority"`
-	ProjectID    model.Opt[int]        `json:"project_id"`
-	ParentID     model.Opt[int]        `json:"parent_id"`
-	DueDate      model.Opt[model.Date] `json:"due_date"`
-	ScheduledFor model.Opt[model.Date] `json:"scheduled_for"`
-	Note         model.Opt[string]     `json:"note"`
-	Repeat       model.Opt[string]     `json:"repeat"`
+	Revision            model.Opt[string]     `json:"revision"`
+	StartsAt            model.Opt[string]     `json:"starts_at"`
+	DurationMinutes     model.Opt[int]        `json:"duration_minutes"`
+	Pinned              model.Opt[bool]       `json:"pinned"`
+	ExcludeFromAutoPlan model.Opt[bool]       `json:"exclude_from_auto_plan"`
+	Title               model.Opt[string]     `json:"title"`
+	Done                model.Opt[bool]       `json:"done"`
+	Priority            model.Opt[string]     `json:"priority"`
+	ProjectID           model.Opt[int]        `json:"project_id"`
+	ParentID            model.Opt[int]        `json:"parent_id"`
+	DueDate             model.Opt[model.Date] `json:"due_date"`
+	ScheduledFor        model.Opt[model.Date] `json:"scheduled_for"`
+	Note                model.Opt[string]     `json:"note"`
+	Repeat              model.Opt[string]     `json:"repeat"`
 }
 
 type ReorderTasksRequest struct {
@@ -56,6 +68,20 @@ func notNull[T any](o model.Opt[T], field string) (*T, error) {
 	return o.Value, nil
 }
 
+// time.Parse accepts some nonstandard zone offsets and separators.
+var taskStartRFC3339 = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$`)
+
+func parseTaskStart(start *string) (*time.Time, error) {
+	if start == nil {
+		return nil, nil
+	}
+	value, err := time.Parse(time.RFC3339, *start)
+	if err != nil || !taskStartRFC3339.MatchString(*start) {
+		return nil, fmt.Errorf("%w: starts_at must be RFC 3339", model.ErrInvalidTaskTiming)
+	}
+	return &value, nil
+}
+
 func (req PatchTaskRequest) toPatch() (storage.TaskPatch, error) {
 	title, err := notNull(req.Title, "title")
 	if err != nil {
@@ -69,16 +95,44 @@ func (req PatchTaskRequest) toPatch() (storage.TaskPatch, error) {
 	if err != nil {
 		return storage.TaskPatch{}, err
 	}
+	start, err := parseTaskStart(req.StartsAt.Value)
+	if err != nil {
+		return storage.TaskPatch{}, err
+	}
+	pinned, err := notNull(req.Pinned, "pinned")
+	if err != nil {
+		return storage.TaskPatch{}, err
+	}
+	excluded, err := notNull(req.ExcludeFromAutoPlan, "exclude_from_auto_plan")
+	if err != nil {
+		return storage.TaskPatch{}, err
+	}
+	var revision *int64
+	if req.Revision.Set {
+		if req.Revision.Value == nil {
+			return storage.TaskPatch{}, fmt.Errorf("%w: revision is required", model.ErrInvalidTaskTiming)
+		}
+		parsed, err := strconv.ParseInt(*req.Revision.Value, 10, 64)
+		if err != nil || parsed < 0 || strconv.FormatInt(parsed, 10) != *req.Revision.Value {
+			return storage.TaskPatch{}, fmt.Errorf("%w: invalid revision", model.ErrInvalidTaskTiming)
+		}
+		revision = &parsed
+	}
 	return storage.TaskPatch{
-		Title:        title,
-		Done:         done,
-		Priority:     priority,
-		ProjectID:    req.ProjectID,
-		ParentID:     req.ParentID,
-		DueDate:      req.DueDate,
-		ScheduledFor: req.ScheduledFor,
-		Note:         req.Note,
-		Repeat:       req.Repeat,
+		ExpectedRevision:    revision,
+		StartsAt:            model.Opt[time.Time]{Set: req.StartsAt.Set, Value: start},
+		DurationMinutes:     req.DurationMinutes,
+		Pinned:              pinned,
+		ExcludeFromAutoPlan: excluded,
+		Title:               title,
+		Done:                done,
+		Priority:            priority,
+		ProjectID:           req.ProjectID,
+		ParentID:            req.ParentID,
+		DueDate:             req.DueDate,
+		ScheduledFor:        req.ScheduledFor,
+		Note:                req.Note,
+		Repeat:              req.Repeat,
 	}, nil
 }
 
@@ -178,7 +232,26 @@ func (h *Handler) CreateTask(w http.ResponseWriter, r *http.Request, userID int)
 		WriteError(w, err)
 		return
 	}
+	start, err := parseTaskStart(req.StartsAt)
+	if err != nil {
+		WriteError(w, err)
+		return
+	}
+	pinned, err := notNull(req.Pinned, "pinned")
+	if err != nil {
+		WriteError(w, err)
+		return
+	}
+	excluded, err := notNull(req.ExcludeFromAutoPlan, "exclude_from_auto_plan")
+	if err != nil {
+		WriteError(w, err)
+		return
+	}
 	task, err := h.tasks.Add(r.Context(), userID, storage.NewTask{
+		TaskTiming: model.TaskTiming{
+			StartsAt: start, DurationMinutes: req.DurationMinutes,
+			Pinned: pinned != nil && *pinned, ExcludeFromAutoPlan: excluded != nil && *excluded,
+		},
 		Title:        req.Title,
 		Priority:     req.Priority,
 		ProjectID:    req.ProjectID,

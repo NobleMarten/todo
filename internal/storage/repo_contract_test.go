@@ -2,7 +2,9 @@ package storage
 
 import (
 	"context"
+	"errors"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 	"todo/internal/model"
@@ -62,6 +64,78 @@ func ids(tasks []model.Task) []int {
 }
 
 func runContract(t *testing.T, newRepo func(t *testing.T) fullRepo) {
+	t.Run("timing moves and concurrent revisions", func(t *testing.T) {
+		r := newRepo(t)
+		ctx := t.Context()
+		start := d0.Time(time.UTC).Add(10 * time.Hour)
+		task := mustCreate(t, r, NewTask{
+			Title: "timed", ScheduledFor: &d0,
+			TaskTiming: model.TaskTiming{StartsAt: &start, DurationMinutes: ptr(45), Pinned: true},
+		})
+		if err := r.PlanDay(ctx, u1, d0, []int{task.ID}, nil); err != nil {
+			t.Fatal(err)
+		}
+		same, err := r.GetTask(ctx, u1, task.ID)
+		if err != nil || !same.Pinned || same.StartsAt == nil || !same.StartsAt.Equal(start) {
+			t.Fatalf("same-day plan lost timing: %+v (%v)", same, err)
+		}
+
+		next := d0.AddDays(1)
+		if err := r.PlanDay(ctx, u1, next, []int{task.ID}, nil); err != nil {
+			t.Fatal(err)
+		}
+		moved, err := r.GetTask(ctx, u1, task.ID)
+		if err != nil || moved.StartsAt != nil || moved.Pinned || !eqPtr(moved.DurationMinutes, 45) {
+			t.Fatalf("bulk move must clear slot and preserve duration: %+v (%v)", moved, err)
+		}
+
+		begin := make(chan struct{})
+		results := make(chan error, 2)
+		var writers sync.WaitGroup
+		for _, minutes := range []int{30, 60} {
+			writers.Go(func() {
+				<-begin
+				_, err := r.PatchTask(ctx, u1, task.ID, TaskPatch{ExpectedRevision: &moved.Revision,
+					DurationMinutes: model.Opt[int]{Set: true, Value: &minutes}})
+				results <- err
+			})
+		}
+		close(begin)
+		writers.Wait()
+		close(results)
+		var successes, conflicts int
+		for err := range results {
+			switch {
+			case err == nil:
+				successes++
+			case errors.Is(err, model.ErrTaskRevisionConflict):
+				conflicts++
+			default:
+				t.Fatal(err)
+			}
+		}
+		if successes != 1 || conflicts != 1 {
+			t.Fatalf("want one save and one conflict, got %d and %d", successes, conflicts)
+		}
+	})
+	t.Run("repeat copy rolls back with completion", func(t *testing.T) {
+		r := newRepo(t)
+		task := mustCreate(t, r, NewTask{Title: "original", Repeat: ptr("daily")})
+		_, err := r.PatchTask(t.Context(), u1, task.ID, TaskPatch{
+			Done: ptr(true), Repeat: model.Opt[string]{Set: true},
+			NextOccurrence: func(model.Task) NewTask {
+				return NewTask{Title: "next", Priority: "low", ProjectID: ptr(-1)}
+			},
+		})
+		if err == nil {
+			t.Fatal("expected copy insertion to fail")
+		}
+		got, err := r.GetTask(t.Context(), u1, task.ID)
+		if err != nil || got.Done || !eqPtr(got.Repeat, "daily") || got.Revision != task.Revision {
+			t.Fatalf("completion was not rolled back: %+v (%v)", got, err)
+		}
+	})
+
 	t.Run("users are isolated", func(t *testing.T) {
 		r := newRepo(t)
 		ctx := t.Context()

@@ -19,6 +19,7 @@ interface Props {
   dragControls?: DragControls // нет — строку не перетаскивают
   gripSpace?: boolean // место под ручку без неё: строки одного списка выровнены по правому краю
   alert?: boolean // красная рамка и без дедлайна: блок «просрочено» на «Сегодня» (вчера не доделал)
+  hideScheduledDate?: boolean // дата выполнения уже указана в заголовке секции
   // колбэки получают задачу: экран передаёт одни и те же функции всем строкам, и memo строки срабатывает
   onToggle: (t: Task) => void
   onSetDue: (t: Task, d: DateStr | null) => void
@@ -38,6 +39,7 @@ export const TaskRow = memo(function TaskRow({
   dragControls,
   gripSpace,
   alert,
+  hideScheduledDate,
   onToggle,
   onSetDue,
   onDelete,
@@ -57,14 +59,14 @@ export const TaskRow = memo(function TaskRow({
         {shortDate(task.due_date)}
       </span>
     )
-  } else if (task.scheduled_for) {
+  } else if (task.scheduled_for && !hideScheduledDate) {
     dateBadge = (
       <span className="badge" title="делаю">
         <CalendarIcon />
         {shortDate(task.scheduled_for)}
       </span>
     )
-  } else {
+  } else if (!task.scheduled_for) {
     dateBadge = (
       <label className="date-assign">
         <CalendarIcon />

@@ -37,6 +37,8 @@ var errorCodes = []struct {
 	{model.ErrInvalidView, http.StatusBadRequest, "INVALID_VIEW"},
 	{model.ErrInvalidQuery, http.StatusBadRequest, "INVALID_QUERY"},
 	{model.ErrInvalidBody, http.StatusBadRequest, "INVALID_BODY"},
+	{model.ErrInvalidTaskTiming, http.StatusBadRequest, "INVALID_INPUT"},
+	{model.ErrTaskRevisionConflict, http.StatusConflict, "CONFLICT"},
 	{model.ErrInvalidPlanningSettings, http.StatusBadRequest, "INVALID_INPUT"},
 	{model.ErrPlanningSettingsConflict, http.StatusConflict, "CONFLICT"},
 	{model.ErrInvalidRepeat, http.StatusBadRequest, "INVALID_REPEAT"},

@@ -40,7 +40,7 @@ func own(repo *storage.FakeRepo) {
 
 func newTaskService() (*TaskService, *storage.FakeRepo) {
 	repo := &storage.FakeRepo{}
-	return NewTaskService(repo, repo, msk), repo
+	return NewTaskService(repo, repo, msk, nil), repo
 }
 
 func mustAdd(t *testing.T, s *TaskService, nt storage.NewTask) model.Task {

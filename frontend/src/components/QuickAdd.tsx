@@ -24,6 +24,7 @@ export function QuickAdd({ placeholder, label, projects, inline, onAdd }: Props)
   const [busy, setBusy] = useState(false)
   const [hint, setHint] = useState<string | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
+  const submitting = useRef(false)
   const today = todayStr()
   const parsed = parseQuickAdd(text, projects, today)
   const hasChips = Boolean(parsed.project || parsed.priority || parsed.dueDate || parsed.scheduledFor || parsed.repeat)
@@ -45,14 +46,20 @@ export function QuickAdd({ placeholder, label, projects, inline, onAdd }: Props)
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
-    if (!parsed.title || busy) return
+    if (!parsed.title || parsed.title.length > TITLE_MAX || submitting.current) return
+    submitting.current = true
     setBusy(true)
-    const res = await onAdd(parsed)
-    if (res) {
-      setText('')
-      setHint(res.hint ?? null)
+    setHint(null)
+    try {
+      const res = await onAdd(parsed)
+      if (res) {
+        setText((current) => current === text ? '' : current)
+        setHint(res.hint ?? null)
+      }
+    } finally {
+      submitting.current = false
+      setBusy(false)
     }
-    setBusy(false)
   }
 
   return (

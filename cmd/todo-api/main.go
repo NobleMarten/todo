@@ -56,14 +56,15 @@ func main() {
 		return
 	}
 
+	settings := service.NewPlanningSettingsService(repo, cfg.Loc)
 	h := transport.NewHandler(
-		service.NewTaskService(repo, repo, cfg.Loc),
+		service.NewTaskService(repo, repo, cfg.Loc, settings),
 		service.NewProjectService(repo, cfg.Loc),
 		service.NewDayService(repo, cfg.Loc),
 	)
 
 	mux := transport.NewRouter(h)
-	transport.RegisterPlanningSettings(mux, service.NewPlanningSettingsService(repo, cfg.Loc))
+	transport.RegisterPlanningSettings(mux, settings)
 
 	// вход по логину и паролю, сессии в базе; пользователей заводит `todo-api user add`
 	authSvc := auth.New(repo)

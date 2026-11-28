@@ -24,7 +24,8 @@ func NewPostgresRepo(db *sql.DB) *PostgresRepo {
 
 // taskColumns — порядок колонок, который ожидает scanTask. Все запросы задач идут с алиасом t.
 const taskColumns = "t.id, t.title, t.done, t.priority, t.project_id, t.parent_id, t.due_date, t.scheduled_for, " +
-	"t.position, t.note, t.created_at, t.done_at, t.updated_at, t.repeat, t.user_id, t.postponed"
+	"t.position, t.note, t.created_at, t.done_at, t.updated_at, t.repeat, t.user_id, t.postponed, " +
+	"t.starts_at, t.duration_minutes, t.pinned, t.exclude_from_auto_plan, t.revision"
 
 // statsJoin добавляет к строке задачи прогресс её подзадач (по индексу tasks(parent_id)).
 const statsJoin = ` LEFT JOIN LATERAL (
@@ -46,7 +47,7 @@ func scanTask(row rowScanner, extra ...any) (model.Task, error) {
 	var task model.Task
 	dest := []any{&task.ID, &task.Title, &task.Done, &task.Priority, &task.ProjectID, &task.ParentID,
 		&task.DueDate, &task.ScheduledFor, &task.Position, &task.Note, &task.CreatedAt, &task.DoneAt, &task.UpdatedAt, &task.Repeat,
-		&task.UserID, &task.Postponed}
+		&task.UserID, &task.Postponed, &task.StartsAt, &task.DurationMinutes, &task.Pinned, &task.ExcludeFromAutoPlan, &task.Revision}
 	err := row.Scan(append(dest, extra...)...)
 	return task, err
 }
@@ -63,23 +64,32 @@ func scanTaskWithStats(row rowScanner) (model.Task, error) {
 }
 
 func (pr *PostgresRepo) CreateTask(ctx context.Context, userID int, nt NewTask) (model.Task, error) {
+	return createTask(ctx, pr.db, userID, nt)
+}
+
+func createTask(ctx context.Context, q queryer, userID int, nt NewTask) (model.Task, error) {
 	// новая задача встаёт в конец любого списка, куда попадёт
-	query := `INSERT INTO tasks AS t (user_id, title, priority, project_id, parent_id, due_date, scheduled_for, note, repeat, position)
+	query := `INSERT INTO tasks AS t (user_id, title, priority, project_id, parent_id, due_date, scheduled_for, note, repeat, starts_at, duration_minutes, pinned, exclude_from_auto_plan, position)
 		VALUES (@user_id, @title, @priority, @project_id, @parent_id, @due_date, @scheduled_for, @note, @repeat,
+			@starts_at, @duration_minutes, @pinned, @exclude_from_auto_plan,
 			(SELECT COALESCE(MAX(position), 0) + 1 FROM tasks WHERE user_id = @user_id))
 		RETURNING ` + taskColumns
 	args := pgx.NamedArgs{
-		"user_id":       userID,
-		"title":         nt.Title,
-		"priority":      nt.Priority,
-		"project_id":    nt.ProjectID,
-		"parent_id":     nt.ParentID,
-		"due_date":      dateArg(nt.DueDate),
-		"scheduled_for": dateArg(nt.ScheduledFor),
-		"note":          nt.Note,
-		"repeat":        nt.Repeat,
+		"user_id":                userID,
+		"title":                  nt.Title,
+		"priority":               nt.Priority,
+		"project_id":             nt.ProjectID,
+		"parent_id":              nt.ParentID,
+		"due_date":               dateArg(nt.DueDate),
+		"scheduled_for":          dateArg(nt.ScheduledFor),
+		"note":                   nt.Note,
+		"repeat":                 nt.Repeat,
+		"starts_at":              nt.StartsAt,
+		"duration_minutes":       nt.DurationMinutes,
+		"pinned":                 nt.Pinned,
+		"exclude_from_auto_plan": nt.ExcludeFromAutoPlan,
 	}
-	task, err := scanTask(pr.db.QueryRowContext(ctx, query, args))
+	task, err := scanTask(q.QueryRowContext(ctx, query, args))
 	if err != nil {
 		return model.Task{}, err
 	}
@@ -163,7 +173,7 @@ func (pr *PostgresRepo) Subtasks(ctx context.Context, userID, parentID int) ([]m
 // PatchTask собирает UPDATE только из присланных полей: по одному именованному аргументу на поле.
 // COALESCE тут не подходит — он не отличает «не менять» от «поставить null».
 func (pr *PostgresRepo) PatchTask(ctx context.Context, userID, id int, p TaskPatch) (model.Task, error) {
-	sets := []string{"updated_at = now()"}
+	sets := []string{"updated_at = now()", "revision = revision + 1"}
 	args := pgx.NamedArgs{"id": id, "user_id": userID}
 
 	if p.Title != nil {
@@ -199,6 +209,27 @@ func (pr *PostgresRepo) PatchTask(ctx context.Context, userID, id int, p TaskPat
 		args["scheduled_for"] = dateArg(p.ScheduledFor.Value)
 		later = append(later, "scheduled_for < @scheduled_for::date")
 	}
+	if p.StartsAt.Set {
+		sets = append(sets, "starts_at = @starts_at")
+		args["starts_at"] = p.StartsAt.Value
+	} else if p.ScheduledFor.Set {
+		sets = append(sets, "starts_at = CASE WHEN scheduled_for IS NOT DISTINCT FROM @scheduled_for::date THEN starts_at END")
+	}
+	if p.DurationMinutes.Set {
+		sets = append(sets, "duration_minutes = @duration_minutes")
+		args["duration_minutes"] = p.DurationMinutes.Value
+	}
+	if p.Pinned != nil {
+		sets = append(sets, "pinned = @pinned")
+		args["pinned"] = *p.Pinned
+	} else if p.ScheduledFor.Set && !p.StartsAt.Set {
+		sets = append(sets, "pinned = pinned AND scheduled_for IS NOT DISTINCT FROM @scheduled_for::date")
+	}
+	if p.ExcludeFromAutoPlan != nil {
+		sets = append(sets, "exclude_from_auto_plan = @exclude_from_auto_plan")
+		args["exclude_from_auto_plan"] = *p.ExcludeFromAutoPlan
+	}
+
 	if len(later) > 0 {
 		sets = append(sets, "postponed = postponed + CASE WHEN "+strings.Join(later, " OR ")+" THEN 1 ELSE 0 END")
 	}
@@ -217,13 +248,27 @@ func (pr *PostgresRepo) PatchTask(ctx context.Context, userID, id int, p TaskPat
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	res, err := tx.ExecContext(ctx, "UPDATE tasks SET "+strings.Join(sets, ", ")+" WHERE id = @id AND user_id = @user_id", args)
+	where := " WHERE id = @id AND user_id = @user_id"
+	if p.ExpectedRevision != nil {
+		where += " AND revision = @revision"
+		args["revision"] = *p.ExpectedRevision
+	}
+	res, err := tx.ExecContext(ctx, "UPDATE tasks SET "+strings.Join(sets, ", ")+where, args)
 	if err != nil {
 		return model.Task{}, err
 	}
 	if n, err := res.RowsAffected(); err != nil {
 		return model.Task{}, err
 	} else if n == 0 {
+		if p.ExpectedRevision != nil {
+			var exists bool
+			if err := tx.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM tasks WHERE id = $1 AND user_id = $2)", id, userID).Scan(&exists); err != nil {
+				return model.Task{}, err
+			}
+			if exists {
+				return model.Task{}, model.ErrTaskRevisionConflict
+			}
+		}
 		return model.Task{}, model.ErrNotFound
 	}
 
@@ -238,6 +283,11 @@ func (pr *PostgresRepo) PatchTask(ctx context.Context, userID, id int, p TaskPat
 	task, err := getTask(ctx, tx, userID, id)
 	if err != nil {
 		return model.Task{}, err
+	}
+	if p.NextOccurrence != nil {
+		if _, err := createTask(ctx, tx, userID, p.NextOccurrence(task)); err != nil {
+			return model.Task{}, fmt.Errorf("create next occurrence: %w", err)
+		}
 	}
 	return task, tx.Commit()
 }
@@ -275,12 +325,14 @@ func (pr *PostgresRepo) PlanDay(ctx context.Context, userID int, date model.Date
 	defer func() { _ = tx.Rollback() }()
 
 	args := pgx.NamedArgs{"date": date, "add": add, "remove": remove, "user_id": userID}
-	if _, err := tx.ExecContext(ctx, `UPDATE tasks SET scheduled_for = @date, updated_at = now(),
+	if _, err := tx.ExecContext(ctx, `UPDATE tasks SET scheduled_for = @date, updated_at = now(), revision = revision + 1,
+			starts_at = CASE WHEN scheduled_for = @date THEN starts_at END,
+			pinned = pinned AND scheduled_for IS NOT DISTINCT FROM @date,
 			postponed = postponed + CASE WHEN scheduled_for < @date THEN 1 ELSE 0 END
 		WHERE id = ANY(@add::int[]) AND user_id = @user_id AND NOT done AND parent_id IS NULL`, args); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE tasks SET scheduled_for = NULL, updated_at = now()
+	if _, err := tx.ExecContext(ctx, `UPDATE tasks SET scheduled_for = NULL, starts_at = NULL, pinned = FALSE, updated_at = now(), revision = revision + 1
 		WHERE id = ANY(@remove::int[]) AND user_id = @user_id AND scheduled_for = @date`, args); err != nil {
 		return err
 	}

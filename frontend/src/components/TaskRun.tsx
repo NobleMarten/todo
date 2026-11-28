@@ -8,6 +8,7 @@ export interface RunProps {
   run: Task[]
   today: DateStr
   draggable: boolean
+  hideScheduledDate?: boolean
   projectById?: Map<number, Project>
   onToggle: (t: Task) => void
   onSetDue: (t: Task, d: DateStr | null) => void
@@ -24,6 +25,7 @@ export function TaskRun({
   run,
   today,
   draggable,
+  hideScheduledDate,
   projectById,
   onToggle,
   onSetDue,
@@ -40,6 +42,7 @@ export function TaskRun({
     task: t,
     today,
     project: t.project_id !== null ? projectById?.get(t.project_id) : undefined,
+    hideScheduledDate,
     onToggle,
     onSetDue,
     onDelete,

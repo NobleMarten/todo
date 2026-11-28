@@ -22,7 +22,7 @@ func newTestServer(t *testing.T) (http.Handler, *storage.FakeRepo) {
 	}
 	repo := &storage.FakeRepo{}
 	h := NewHandler(
-		service.NewTaskService(repo, repo, loc),
+		service.NewTaskService(repo, repo, loc, nil),
 		service.NewProjectService(repo, loc),
 		service.NewDayService(repo, loc),
 	)

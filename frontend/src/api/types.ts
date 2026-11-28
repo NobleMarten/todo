@@ -14,6 +14,12 @@ export type Task = {
   parent_id: number | null
   due_date: DateStr | null
   scheduled_for: DateStr | null
+  // Позволяет читать старый кеш и ответы сервера до миграции BE-02.
+  revision?: string
+  starts_at?: string | null
+  duration_minutes?: number | null
+  pinned?: boolean
+  exclude_from_auto_plan?: boolean
   position: number
   note: string | null
   repeat: string | null // правило повтора (lib/repeat), null — не повторяется
@@ -61,6 +67,11 @@ export type TaskPatch = Partial<{
   parent_id: number | null
   due_date: DateStr | null
   scheduled_for: DateStr | null
+  revision: string
+  starts_at: string | null
+  duration_minutes: number | null
+  pinned: boolean
+  exclude_from_auto_plan: boolean
   note: string | null
   repeat: string | null
 }>
