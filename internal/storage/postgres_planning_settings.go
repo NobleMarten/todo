@@ -9,9 +9,13 @@ import (
 )
 
 func (pr *PostgresRepo) LoadPlanningSettings(ctx context.Context, userID int) (model.PlanningSettings, bool, error) {
+	return loadPlanningSettings(ctx, pr.db, userID)
+}
+
+func loadPlanningSettings(ctx context.Context, q queryer, userID int) (model.PlanningSettings, bool, error) {
 	var settings model.PlanningSettings
 	var raw []byte
-	err := pr.db.QueryRowContext(ctx, `
+	err := q.QueryRowContext(ctx, `
 		SELECT revision::text, settings FROM planning_settings WHERE user_id = $1
 	`, userID).Scan(&settings.Revision, &raw)
 	if errors.Is(err, sql.ErrNoRows) {

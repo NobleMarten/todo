@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import type { DateStr } from '../api/types'
-import type { PlanEdit, PlanningApi, Preview, Schedule, ScheduleBlock } from '../api/planning'
+import type { FixedEvent, PlanEdit, PlanningApi, Preview, Schedule, ScheduleBlock } from '../api/planning'
 import { createPlanningMock } from '../api/planningMock'
+import { FixedEventForm } from './FixedEventForm'
 import TaskTimingForm from './TaskTimingForm'
 
 const titles: Record<number, string> = { 1001: 'Разобрать конспект', 1002: 'Подготовить доклад' }
@@ -24,6 +25,7 @@ function PlanningPanel({ api, date }: { api: PlanningApi; date: DateStr }) {
   const [error, setError] = useState<string>()
   const [confirmKey, setConfirmKey] = useState('')
   const [confirmed, setConfirmed] = useState(false)
+  const [editingEvent, setEditingEvent] = useState<FixedEvent | 'new'>()
   const [showTaskTiming, setShowTaskTiming] = useState(false)
 
   useEffect(() => {
@@ -95,7 +97,8 @@ function PlanningPanel({ api, date }: { api: PlanningApi; date: DateStr }) {
             {preview ? `предложено: ${preview.task_minutes}` : schedule.task_minutes} / {preview?.capacity_minutes ?? schedule.capacity_minutes} мин
           </p>
           {preview && <h3 className="section-label">предложение</h3>}
-          <Timeline blocks={displayedBlocks} zone={schedule.zone} />
+          <Timeline blocks={displayedBlocks} zone={schedule.zone}
+            onEditEvent={!preview && !busy && !editingEvent ? setEditingEvent : undefined} />
           {(preview?.warnings ?? schedule.warnings).map((code) => (
             <p key={code} className="inline-error">{warnings[code] ?? code}</p>
           ))}
@@ -144,6 +147,20 @@ function PlanningPanel({ api, date }: { api: PlanningApi; date: DateStr }) {
             </>
           ) : (
             <>
+              {editingEvent ? (
+                <FixedEventForm key={editingEvent === 'new' ? 'new' : editingEvent.id}
+                  api={api} zone={schedule.zone} date={date}
+                  event={editingEvent === 'new' ? undefined : editingEvent}
+                  onCancel={() => setEditingEvent(undefined)}
+                  onChange={async () => {
+                    setSchedule(await api.schedule(date))
+                    setEditingEvent(undefined)
+                  }} />
+              ) : (
+                <div>
+                  <button type="button" className="chip" onClick={() => setEditingEvent('new')}>добавить событие</button>
+                </div>
+              )}
               {schedule.untimed_task_ids.length > 0 && (
                 <>
                   <h3 className="section-label">без времени</h3>
@@ -164,9 +181,9 @@ function PlanningPanel({ api, date }: { api: PlanningApi; date: DateStr }) {
                 <TaskTimingForm api={api} taskId={1001} demo />
               )}
               <div className="card-chips">
-                <button className="btn btn-primary" disabled={busy} onClick={() => generate('full')}>составить план дня</button>
+                <button className="btn btn-primary" disabled={busy || Boolean(editingEvent)} onClick={() => generate('full')}>составить план дня</button>
                 {confirmed && (
-                  <button className="btn" disabled={busy} onClick={() => generate('remaining')}>перепланировать</button>
+                  <button className="btn" disabled={busy || Boolean(editingEvent)} onClick={() => generate('remaining')}>перепланировать</button>
                 )}
               </div>
             </>
@@ -177,7 +194,11 @@ function PlanningPanel({ api, date }: { api: PlanningApi; date: DateStr }) {
   )
 }
 
-function Timeline({ blocks, zone }: { blocks: ScheduleBlock[]; zone: string }) {
+function Timeline({ blocks, zone, onEditEvent }: {
+  blocks: ScheduleBlock[]
+  zone: string
+  onEditEvent?: (event: FixedEvent) => void
+}) {
   const clock = new Intl.DateTimeFormat('ru', { timeZone: zone, hour: '2-digit', minute: '2-digit' })
   if (!blocks.length) return <p className="muted">нет блоков в расписании</p>
   return (
@@ -186,7 +207,11 @@ function Timeline({ blocks, zone }: { blocks: ScheduleBlock[]; zone: string }) {
         <li key={block.id} className="task">
           <div className="task-row">
             <span className="mono-num muted">{clock.formatRange(new Date(block.start), new Date(block.end))}</span>
-            <span>{block.kind === 'free' ? 'свободно' : block.title}</span>
+            <span className="schedule-block-title">{block.kind === 'free' ? 'свободно' : block.title}</span>
+            {block.kind === 'event' && onEditEvent && (
+              <button type="button" className="chip" aria-label={`изменить событие: ${block.title}`}
+                onClick={() => onEditEvent(block)}>изменить</button>
+            )}
             {block.kind === 'task' && block.pinned && <span className="badge">закреплено</span>}
           </div>
         </li>

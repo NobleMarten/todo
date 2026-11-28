@@ -29,13 +29,17 @@ func (s *PlanningSettingsService) Get(ctx context.Context, userID int) (model.Pl
 	if err != nil || found {
 		return settings, err
 	}
+	return defaultPlanningSettings(s.defaultZone), nil
+}
+
+func defaultPlanningSettings(zone string) model.PlanningSettings {
 	return model.PlanningSettings{
 		Revision: "0",
 		PlanningPreferences: model.PlanningPreferences{
-			Zone: s.defaultZone, Windows: []model.AvailabilityWindow{},
+			Zone: zone, Windows: []model.AvailabilityWindow{},
 			DefaultMinutes: 30, MaxTaskMinutes: 300, BreakMinutes: 10, ReserveMinutes: 40,
 		},
-	}, nil
+	}
 }
 
 func (s *PlanningSettingsService) Patch(ctx context.Context, userID int, patch model.PlanningSettingsPatch) (model.PlanningSettings, error) {

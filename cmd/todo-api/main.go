@@ -65,6 +65,7 @@ func main() {
 
 	mux := transport.NewRouter(h)
 	transport.RegisterPlanningSettings(mux, settings)
+	transport.RegisterSchedule(mux, service.NewScheduleService(repo, cfg.Loc))
 
 	// вход по логину и паролю, сессии в базе; пользователей заводит `todo-api user add`
 	authSvc := auth.New(repo)

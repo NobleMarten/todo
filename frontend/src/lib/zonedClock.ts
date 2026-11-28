@@ -12,8 +12,12 @@ function localMinute(formatter: Intl.DateTimeFormat, instant: number) {
   return `${parts.year.padStart(4, '0')}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}`
 }
 
+export function dateTimeInZone(start: string, zone: string): string {
+  return localMinute(clockFormat(zone), Date.parse(start))
+}
+
 export function clockInZone(start: string, zone: string): string {
-  return localMinute(clockFormat(zone), Date.parse(start)).slice(11)
+  return dateTimeInZone(start, zone).slice(11)
 }
 
 /** Round-trip each nearby offset: skipped wall times have no matches, repeated times have two. */
