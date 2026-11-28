@@ -2,7 +2,16 @@ package model
 
 import "time"
 
+type TaskTiming struct {
+	StartsAt            *time.Time `json:"starts_at"`
+	DurationMinutes     *int       `json:"duration_minutes"`
+	Pinned              bool       `json:"pinned"`
+	ExcludeFromAutoPlan bool       `json:"exclude_from_auto_plan"`
+}
+
 type Task struct {
+	TaskTiming
+	Revision     int64      `json:"revision,string"`
 	ID           int        `json:"id"`
 	UserID       int        `json:"-"` // владелец; наружу не отдаётся — чужих задач клиент не видит
 	Title        string     `json:"title"`

@@ -3,6 +3,8 @@ package model
 import "errors"
 
 var (
+	ErrInvalidTaskTiming      = errors.New("invalid task timing")
+	ErrTaskRevisionConflict   = errors.New("task revision is stale")
 	ErrNotFound               = errors.New("task not found")
 	ErrEmptyTitle             = errors.New("empty title")
 	ErrInvalidID              = errors.New("invalid ID")
