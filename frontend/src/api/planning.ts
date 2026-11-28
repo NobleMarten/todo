@@ -25,8 +25,8 @@ export type Preview = Pick<Schedule, 'blocks' | 'task_minutes' | 'capacity_minut
   id: string
   base_revision: string
   expires_at: string
-  reasons: { task_id: number; code: string }[]
-  unplaced: { task_id: number; code: string }[]
+  reasons: { task_id: number; code: string; had_slot?: boolean }[]
+  unplaced: { task_id: number; code: string; title?: string; had_slot?: boolean }[]
 }
 
 export type PlanEdit =

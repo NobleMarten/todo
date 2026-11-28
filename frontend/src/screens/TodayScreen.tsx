@@ -176,7 +176,7 @@ export function TodayScreen() {
         </section>
       )}
 
-      <DaySchedule date={today} tasks={day.planned} />
+      <DaySchedule date={today} tasks={[...day.planned, ...day.done_today]} canPlan />
 
       {PlanningDemo && (
         <Suspense fallback={null}>

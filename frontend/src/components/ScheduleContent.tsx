@@ -5,11 +5,13 @@ import type { DateStr, Task } from '../api/types'
 import { useCached } from '../hooks/useCached'
 import { useOpenTask } from '../hooks/useOpenTask'
 import { cache } from '../lib/cache'
+import { PlanActions } from './PlanActions'
 import { FixedEventForm } from './FixedEventForm'
 import { scheduleWarning } from '../lib/scheduleDisplay'
 import { ScheduleTimeline } from './ScheduleTimeline'
 
-export default function ScheduleContent({ date, tasks }: { date: DateStr; tasks: Task[] }) {
+export default function ScheduleContent({ date, tasks, canPlan }: { date: DateStr; tasks: Task[]; canPlan: boolean }) {
+  const [planning, setPlanning] = useState(false)
   const [editor, setEditor] = useState<FixedEvent | 'new'>()
   const openTask = useOpenTask()
   const key = `schedule:${date}`
@@ -45,7 +47,7 @@ export default function ScheduleContent({ date, tasks }: { date: DateStr; tasks:
         </ul>
       )}
       <ScheduleTimeline blocks={data.blocks} date={data.date} zone={data.zone} onOpenTask={openScheduledTask}
-        onEditEvent={editor ? undefined : setEditor} />
+        onEditEvent={editor || planning ? undefined : setEditor} />
       {data.untimed_task_ids.length > 0 && (
         <section className="task-section">
           <h2 className="section-label">без времени</h2>
@@ -60,12 +62,17 @@ export default function ScheduleContent({ date, tasks }: { date: DateStr; tasks:
           </ul>
         </section>
       )}
+      {canPlan && !editor && <PlanActions date={date} zone={data.zone} tasks={tasks} onOpenTask={openScheduledTask} onPreviewChange={setPlanning}
+        onConfirmed={(schedule) => {
+          set(schedule)
+          notify(['tasks', 'schedule'])
+        }} />}
       {editor ? (
         <FixedEventForm key={editor === 'new' ? 'new' : editor.id} api={scheduleApi} date={date}
           zone={data.zone} event={editor === 'new' ? undefined : editor}
           onCancel={() => setEditor(undefined)} onChange={refresh} />
       ) : (
-        <div><button type="button" className="chip" onClick={() => setEditor('new')}>добавить событие</button></div>
+        <div><button type="button" className="chip" disabled={planning} onClick={() => setEditor('new')}>добавить событие</button></div>
       )}
     </>
   )

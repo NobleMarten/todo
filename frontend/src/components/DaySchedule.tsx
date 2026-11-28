@@ -3,7 +3,7 @@ import type { DateStr, Task } from '../api/types'
 
 const ScheduleContent = lazy(() => import('./ScheduleContent'))
 
-export function DaySchedule({ date, tasks }: { date: DateStr; tasks: Task[] }) {
+export function DaySchedule({ date, tasks, canPlan = false }: { date: DateStr; tasks: Task[]; canPlan?: boolean }) {
   const [open, setOpen] = useState(false)
   return (
     <section className="task-section" aria-label="расписание дня">
@@ -14,7 +14,7 @@ export function DaySchedule({ date, tasks }: { date: DateStr; tasks: Task[] }) {
       </div>
       {open && (
         <Suspense fallback={<p className="muted" role="status">загрузка расписания…</p>}>
-          <ScheduleContent key={date} date={date} tasks={tasks} />
+          <ScheduleContent key={date} date={date} tasks={tasks} canPlan={canPlan} />
         </Suspense>
       )}
     </section>
