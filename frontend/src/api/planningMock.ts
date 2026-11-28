@@ -12,7 +12,7 @@ export function createPlanningMock(date: DateStr): PlanningApi {
   let eventCounter = 1
   const task = {
     id: 'task', kind: 'task', task_id: 1001, title: 'Разобрать конспект',
-    pinned: false, start: time('11:30'), end: time('12:15'),
+    pinned: false, estimated: false, done: false, start: time('11:30'), end: time('12:15'),
   } as const
   const placements = new Map([
     [task.start, task.end],

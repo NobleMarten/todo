@@ -30,3 +30,13 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
+
+.schedule-block {
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  padding: 8px 12px;
+}
+
+.schedule-block .task-main {
+  padding: 0;
+}

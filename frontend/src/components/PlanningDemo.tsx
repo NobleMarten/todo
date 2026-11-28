@@ -3,6 +3,7 @@ import type { DateStr } from '../api/types'
 import type { FixedEvent, PlanEdit, PlanningApi, Preview, Schedule, ScheduleBlock } from '../api/planning'
 import { createPlanningMock } from '../api/planningMock'
 import { FixedEventForm } from './FixedEventForm'
+import { ScheduleTimeline } from './ScheduleTimeline'
 import TaskTimingForm from './TaskTimingForm'
 
 const titles: Record<number, string> = { 1001: 'Разобрать конспект', 1002: 'Подготовить доклад' }
@@ -97,7 +98,7 @@ function PlanningPanel({ api, date }: { api: PlanningApi; date: DateStr }) {
             {preview ? `предложено: ${preview.task_minutes}` : schedule.task_minutes} / {preview?.capacity_minutes ?? schedule.capacity_minutes} мин
           </p>
           {preview && <h3 className="section-label">предложение</h3>}
-          <Timeline blocks={displayedBlocks} zone={schedule.zone}
+          <ScheduleTimeline blocks={displayedBlocks} date={date} zone={schedule.zone}
             onEditEvent={!preview && !busy && !editingEvent ? setEditingEvent : undefined} />
           {(preview?.warnings ?? schedule.warnings).map((code) => (
             <p key={code} className="inline-error">{warnings[code] ?? code}</p>
@@ -191,31 +192,5 @@ function PlanningPanel({ api, date }: { api: PlanningApi; date: DateStr }) {
         </>
       )}
     </section>
-  )
-}
-
-function Timeline({ blocks, zone, onEditEvent }: {
-  blocks: ScheduleBlock[]
-  zone: string
-  onEditEvent?: (event: FixedEvent) => void
-}) {
-  const clock = new Intl.DateTimeFormat('ru', { timeZone: zone, hour: '2-digit', minute: '2-digit' })
-  if (!blocks.length) return <p className="muted">нет блоков в расписании</p>
-  return (
-    <ol className="task-list">
-      {blocks.map((block) => (
-        <li key={block.id} className="task">
-          <div className="task-row">
-            <span className="mono-num muted">{clock.formatRange(new Date(block.start), new Date(block.end))}</span>
-            <span className="schedule-block-title">{block.kind === 'free' ? 'свободно' : block.title}</span>
-            {block.kind === 'event' && onEditEvent && (
-              <button type="button" className="chip" aria-label={`изменить событие: ${block.title}`}
-                onClick={() => onEditEvent(block)}>изменить</button>
-            )}
-            {block.kind === 'task' && block.pinned && <span className="badge">закреплено</span>}
-          </div>
-        </li>
-      ))}
-    </ol>
   )
 }

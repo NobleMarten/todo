@@ -7,6 +7,7 @@ import { PlanningSettingsForm } from '../components/PlanningSettingsForm'
 import { createTask } from '../api/tasks'
 import type { Project, Task } from '../api/types'
 import { AnimatedRow } from '../components/AnimatedRow'
+import { DaySchedule } from '../components/DaySchedule'
 import { DoneRow } from '../components/DoneRow'
 import { EmptyState } from '../components/EmptyState'
 import { ProgressRing } from '../components/ProgressRing'
@@ -174,6 +175,8 @@ export function TodayScreen() {
           </Link>
         </section>
       )}
+
+      <DaySchedule date={today} tasks={day.planned} />
 
       {PlanningDemo && (
         <Suspense fallback={null}>

@@ -2,7 +2,7 @@
 // и после мутации в одном месте остальные должны тихо перечитать своё.
 // Тема говорит, что поменялось: задачи или списки (списки меняются редко — их хуки
 // не перечитываются от каждой отметки задачи).
-export type Topic = 'tasks' | 'projects'
+export type Topic = 'tasks' | 'projects' | 'schedule'
 type Listener = (topics: Topic[]) => void
 
 const listeners = new Map<Listener, Topic[]>()
