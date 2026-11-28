@@ -1,4 +1,5 @@
-import { useState, type CSSProperties } from 'react'
+import { lazy, Suspense, useState, type CSSProperties } from 'react'
+import { taskTimingApi } from '../api/taskTiming'
 import type { Priority, Task } from '../api/types'
 import { useAutosize } from '../hooks/useAutosize'
 import { useOpenTask } from '../hooks/useOpenTask'
@@ -13,6 +14,8 @@ import { RepeatField } from './RepeatField'
 import { Sheet } from './Sheet'
 import { SubtaskAdder, SubtaskList, SubtaskPlaceholder } from './SubtaskRow'
 import { BackIcon, CheckIcon, CloseIcon, SpinIcon, TrashIcon } from './icons'
+
+const TaskTimingForm = lazy(() => import('./TaskTimingForm'))
 
 interface Props {
   id: number
@@ -73,6 +76,7 @@ function TaskCard({ task, update, addSubtask, updateSubtask, remove, onClose }: 
   const { projects } = useProjects()
   const [pickingProject, setPickingProject] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [showTiming, setShowTiming] = useState(false)
   const today = todayStr()
   const isSubtask = task.parent_id !== null
   const project = projects.find((p) => p.id === task.project_id)
@@ -164,6 +168,21 @@ function TaskCard({ task, update, addSubtask, updateSubtask, remove, onClose }: 
           />
         )}
       </div>
+
+      {task.revision !== undefined && !isSubtask && !task.done && (
+        <section className="card-section" aria-label="время задачи">
+          <div>
+            <button type="button" className="chip" aria-expanded={showTiming} onClick={() => setShowTiming((value) => !value)}>
+              время задачи
+            </button>
+          </div>
+          {showTiming && (
+            <Suspense fallback={<p className="muted" role="status">загрузка времени…</p>}>
+              <TaskTimingForm api={taskTimingApi} taskId={task.id} />
+            </Suspense>
+          )}
+        </section>
+      )}
 
       {!isSubtask && (
         <section className="card-section">
