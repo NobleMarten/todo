@@ -53,3 +53,28 @@ describe('planning demo', () => {
     expect(replanned.blocks).toEqual(saved.blocks)
   })
 })
+
+describe('fixed events in the planning demo', () => {
+  const input = { title: 'Встреча', start: `${date}T16:00:00+03:00`, end: `${date}T17:00:00+03:00` }
+
+  it('replays creation, lists the event and rejects reuse of the key with a different payload', async () => {
+    const api = createPlanningMock(date)
+    const created = await api.createEvent(input, 'create-1')
+    expect(await api.createEvent(input, 'create-1')).toEqual(created)
+    expect((await api.schedule(date)).blocks.filter((block) => block.id === created.id))
+      .toEqual([{ ...created, kind: 'event' }])
+    await expect(api.createEvent({ ...input, title: 'Другая' }, 'create-1')).rejects.toMatchObject({ status: 409 })
+  })
+
+  it('checks revisions and invalidates a preview after a fixed event is changed', async () => {
+    const api = createPlanningMock(date)
+    const event = await api.createEvent(input, 'create-1')
+    const preview = await api.preview({ date, mode: 'full' })
+    const updated = await api.updateEvent(event.id, { revision: event.revision, title: 'Разбор' })
+    await expect(api.removeEvent(event.id, event.revision)).rejects.toMatchObject({ status: 409 })
+    await expect(api.confirm({ preview_id: preview.id, base_revision: preview.base_revision, edits: [] }, 'confirm-1'))
+      .rejects.toThrow('План изменился')
+    await api.removeEvent(event.id, updated.revision)
+    expect((await api.schedule(date)).blocks.some((block) => block.id === event.id)).toBe(false)
+  })
+})
