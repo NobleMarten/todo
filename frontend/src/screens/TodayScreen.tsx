@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { AnimatePresence } from 'framer-motion'
 import { Link } from 'react-router-dom'
+import { planningSettingsApi } from '../api/planningSettings'
+import { PlanningSettingsForm } from '../components/PlanningSettingsForm'
 import type { Project, Task } from '../api/types'
 import { AnimatedRow } from '../components/AnimatedRow'
 import { DoneRow } from '../components/DoneRow'
@@ -54,6 +56,7 @@ export function TodayScreen() {
           <Logo />
         </div>
         <DayHeader done={0} total={0} late={0} pending />
+        <TodayPlanningSettings />
         {error ? (
           <ErrorState message={error} onRetry={() => reload()} />
         ) : (
@@ -81,6 +84,7 @@ export function TodayScreen() {
         <Logo />
       </div>
       <DayHeader done={doneCount} total={total} late={late.length} />
+      <TodayPlanningSettings />
 
       {error && (
         <button className="error-bar" onClick={() => reload()}>
@@ -176,6 +180,21 @@ export function TodayScreen() {
         </section>
       )}
     </div>
+  )
+}
+
+function TodayPlanningSettings() {
+  const [open, setOpen] = useState(false)
+
+  return (
+    <section className="task-section today-settings" aria-label="настройки планирования">
+      <div>
+        <button type="button" className="chip" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
+          настройки планирования
+        </button>
+      </div>
+      {open && <PlanningSettingsForm api={planningSettingsApi} />}
+    </section>
   )
 }
 
