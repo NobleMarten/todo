@@ -69,14 +69,14 @@ func notNull[T any](o model.Opt[T], field string) (*T, error) {
 }
 
 // time.Parse accepts some nonstandard zone offsets and separators.
-var taskStartRFC3339 = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$`)
+var rfc3339Instant = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$`)
 
 func parseTaskStart(start *string) (*time.Time, error) {
 	if start == nil {
 		return nil, nil
 	}
 	value, err := time.Parse(time.RFC3339, *start)
-	if err != nil || !taskStartRFC3339.MatchString(*start) {
+	if err != nil || !rfc3339Instant.MatchString(*start) {
 		return nil, fmt.Errorf("%w: starts_at must be RFC 3339", model.ErrInvalidTaskTiming)
 	}
 	return &value, nil
