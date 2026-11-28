@@ -104,6 +104,12 @@ describe('createCache', () => {
     expect(c.isStale('day:2026-09-28', Infinity)).toBe(false)
   })
 
+  it('invalidates schedule snapshots for planning and task changes', () => {
+    expect(staleKeys(['schedule'])('schedule:2026-11-28')).toBe(true)
+    expect(staleKeys(['schedule'])('day:2026-11-28')).toBe(false)
+    expect(staleKeys(['tasks'])('schedule:2026-11-28')).toBe(true)
+  })
+
   it('patchTask меняет задачу во всех ключах и оповещает только изменённые', async () => {
     const c = createCache()
     c.set('tasks:all', [task(1), task(2)])

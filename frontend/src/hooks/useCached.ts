@@ -5,7 +5,7 @@ import { notifyChanged, onRefresh, subscribeChanges, type Topic } from '../lib/s
 
 // любая мутация помечает устаревшим всё, что от неё зависит, — в том числе экраны, которых сейчас нет:
 // при следующем показе они нарисуют старое и тихо перечитаются
-subscribeChanges((topics) => cache.invalidate(staleKeys(topics)), ['tasks', 'projects'])
+subscribeChanges((topics) => cache.invalidate(staleKeys(topics)), ['tasks', 'projects', 'schedule'])
 
 /** Свежие данные не перечитываются при каждом показе экрана (переключение вкладок туда-обратно). */
 export const MAX_AGE = 30_000

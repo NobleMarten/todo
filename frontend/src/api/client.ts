@@ -48,13 +48,13 @@ function buildUrl(path: string, query?: Query): string {
 export async function request<T>(
   method: string,
   path: string,
-  opts: { query?: Query; body?: unknown } = {},
+  opts: { query?: Query; body?: unknown; headers?: Record<string, string> } = {},
 ): Promise<T> {
   let res: Response
   try {
     res = await fetch(buildUrl(path, opts.query), {
       method,
-      headers: opts.body === undefined ? undefined : { 'Content-Type': 'application/json' },
+      headers: opts.body === undefined ? opts.headers : { 'Content-Type': 'application/json', ...opts.headers },
       body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
     })
   } catch {

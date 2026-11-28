@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { ApiError, errorText } from '../api/client'
 import type { PlanningSettings, PlanningSettingsApi, PlanningSettingsPatch } from '../api/planningSettings'
+import { notifyChanged } from '../lib/sync'
 import './planning-fields.css'
 
 const days = ['пн', 'вт', 'ср', 'чт', 'пт', 'сб', 'вс']
@@ -83,6 +84,7 @@ export function PlanningSettingsForm({ api }: { api: PlanningSettingsApi }) {
       const result = await api.saveSettings(patch)
       setSaved(result)
       setSettings(result)
+      notifyChanged(undefined, ['schedule'])
       setStatus('настройки сохранены')
     } catch (err) {
       if (err instanceof ApiError && err.status === 409) {

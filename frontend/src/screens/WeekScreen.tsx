@@ -4,6 +4,7 @@ import { useSearchParams } from 'react-router-dom'
 import type { DateStr, Project, Task, Week } from '../api/types'
 import { AnimatedRow } from '../components/AnimatedRow'
 import { EmptyState } from '../components/EmptyState'
+import { DaySchedule } from '../components/DaySchedule'
 import { DayDrag } from '../components/DayDrag'
 import { DoneRow } from '../components/DoneRow'
 import { ErrorState } from '../components/ErrorState'
@@ -201,6 +202,8 @@ export function WeekScreen() {
             projects={projects}
             onAdd={addTask}
           />
+
+          <DaySchedule date={selected} tasks={dayData?.scheduled ?? []} />
 
           {shown.upcoming.length > 0 && (
             <section className="task-section">

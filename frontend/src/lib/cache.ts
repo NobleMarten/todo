@@ -23,7 +23,8 @@ export type Updater<T> = T | ((prev: T | undefined) => T | undefined)
 export function staleKeys(topics: Topic[]): (key: string) => boolean {
   const tasks = topics.includes('tasks')
   const projects = topics.includes('projects')
-  return (key) => (key === 'projects' ? projects : tasks)
+  const schedule = topics.includes('schedule')
+  return (key) => key.startsWith('schedule:') ? tasks || schedule : key === 'projects' ? projects : tasks
 }
 
 /**
@@ -184,7 +185,7 @@ export function createCache(now: () => number = Date.now) {
     /** Ответ PATCH — во все загруженные экраны сразу, не дожидаясь их перечитывания. */
     patchTask(saved: Task): void {
       for (const [k, e] of entries) {
-        if (!e.has) continue
+        if (!e.has || k.startsWith('schedule:')) continue
         const next = replaceTask(e.data, saved)
         if (next === e.data) continue
         e.data = next

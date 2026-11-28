@@ -22,12 +22,28 @@ type ScheduleInputs struct {
 // The broad UTC window covers local offsets and tasks up to 1440 minutes long.
 // The service applies the exact boundaries in the user's zone.
 func (pr *PostgresRepo) LoadScheduleInputs(ctx context.Context, userID int, date model.Date) (ScheduleInputs, error) {
+	return pr.loadScheduleSnapshot(ctx, userID, date, false)
+}
+
+func (pr *PostgresRepo) LoadPlannerInputs(ctx context.Context, userID int, date model.Date) (ScheduleInputs, error) {
+	return pr.loadScheduleSnapshot(ctx, userID, date, true)
+}
+
+func (pr *PostgresRepo) loadScheduleSnapshot(ctx context.Context, userID int, date model.Date, planner bool) (ScheduleInputs, error) {
 	tx, err := pr.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
 	if err != nil {
 		return ScheduleInputs{}, err
 	}
 	defer func() { _ = tx.Rollback() }()
 
+	inputs, err := readScheduleInputs(ctx, tx, userID, date, planner)
+	if err != nil {
+		return ScheduleInputs{}, err
+	}
+	return inputs, tx.Commit()
+}
+
+func readScheduleInputs(ctx context.Context, tx *sql.Tx, userID int, date model.Date, planner bool) (ScheduleInputs, error) {
 	settings, found, err := loadPlanningSettings(ctx, tx, userID)
 	if err != nil {
 		return ScheduleInputs{}, err
@@ -35,7 +51,7 @@ func (pr *PostgresRepo) LoadScheduleInputs(ctx context.Context, userID int, date
 	midnight := date.Time(time.UTC)
 	from, to := midnight.Add(-48*time.Hour), midnight.Add(48*time.Hour)
 	inputs := ScheduleInputs{Settings: settings, SettingsFound: found}
-	inputs.Tasks, err = scheduleTasks(ctx, tx, userID, date, from, to)
+	inputs.Tasks, err = scheduleTasks(ctx, tx, userID, date, from, to, planner)
 	if err != nil {
 		return ScheduleInputs{}, err
 	}
@@ -43,15 +59,16 @@ func (pr *PostgresRepo) LoadScheduleInputs(ctx context.Context, userID int, date
 	if err != nil {
 		return ScheduleInputs{}, err
 	}
-	return inputs, tx.Commit()
+	return inputs, nil
 }
 
-func scheduleTasks(ctx context.Context, tx *sql.Tx, userID int, date model.Date, from, to time.Time) ([]model.Task, error) {
+func scheduleTasks(ctx context.Context, tx *sql.Tx, userID int, date model.Date, from, to time.Time, planner bool) ([]model.Task, error) {
 	rows, err := tx.QueryContext(ctx, "SELECT "+taskColumns+` FROM tasks t
 		WHERE t.user_id = $1 AND t.parent_id IS NULL
 		  AND ((t.starts_at >= $2 AND t.starts_at < $3)
-		    OR (t.starts_at IS NULL AND NOT t.done AND t.scheduled_for = $4))
-		ORDER BY t.id`, userID, from, to, date)
+		    OR (t.starts_at IS NULL AND NOT t.done AND (t.scheduled_for = $4 OR ($5 AND t.scheduled_for IS NULL)))
+		    OR ($5 AND t.done_at >= $2 AND t.done_at < $3))
+		ORDER BY t.id`, userID, from, to, date, planner)
 	if err != nil {
 		return nil, err
 	}

@@ -1,6 +1,6 @@
 import { useRef, useState, type FormEvent } from 'react'
 import { ApiError, errorText } from '../api/client'
-import type { FixedEvent, PlanningApi } from '../api/planning'
+import type { FixedEvent, ScheduleApi } from '../api/planning'
 import { dateTimeInZone, startsInZone } from '../lib/zonedClock'
 
 type Endpoint = { local: string; choice?: string }
@@ -39,7 +39,7 @@ function EndpointField({ label, value, zone, change }: {
 }
 
 export function FixedEventForm({ api, date, zone, event, onChange, onCancel }: {
-  api: Pick<PlanningApi, 'createEvent' | 'updateEvent' | 'removeEvent'>
+  api: Pick<ScheduleApi, 'createEvent' | 'updateEvent' | 'removeEvent'>
   date: string
   zone: string
   event?: FixedEvent
@@ -51,6 +51,7 @@ export function FixedEventForm({ api, date, zone, event, onChange, onCancel }: {
   const [end, setEnd] = useState<Endpoint>(() => event ? endpoint(event.end, zone) : { local: `${date}T10:00` })
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [refreshPending, setRefreshPending] = useState(false)
   const [stale, setStale] = useState(false)
   const [error, setError] = useState('')
   const busy = useRef(false)
@@ -61,13 +62,18 @@ export function FixedEventForm({ api, date, zone, event, onChange, onCancel }: {
     busy.current = true
     setSaving(true)
     setError('')
+    let written = refreshPending
     try {
       await action()
+      written ||= refresh
       if (refresh) await onChange()
     } catch (err) {
-      if (err instanceof ApiError && err.status === 409) {
+      if (written) {
+        setRefreshPending(true)
+        setError('изменение сохранено. Обнови расписание, чтобы увидеть результат.')
+      } else if (err instanceof ApiError && (err.status === 409 || (event && err.status === 404))) {
         setStale(true)
-        setError('событие изменилось. Твои правки остались в форме.')
+        setError('событие изменилось или было удалено. Твои правки остались в форме.')
       } else {
         setError(errorText(err, 'не удалось сохранить изменение события'))
       }
@@ -90,7 +96,7 @@ export function FixedEventForm({ api, date, zone, event, onChange, onCancel }: {
 
   const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
-    if (stale || confirmDelete || busy.current) return
+    if (stale || refreshPending || confirmDelete || busy.current) return
     const summary = title.trim()
     const from = instant(start, event?.start)
     const to = instant(end, event?.end)
@@ -131,12 +137,15 @@ export function FixedEventForm({ api, date, zone, event, onChange, onCancel }: {
         <EndpointField label="конец события" value={end} zone={zone} change={setEnd} />
         {error && <p className="inline-error" role="alert">{error}</p>}
         <div className="card-chips">
-          <button className="btn btn-primary" disabled={confirmDelete || stale}>сохранить событие</button>
+          <button className="btn btn-primary" disabled={confirmDelete || stale || refreshPending}>сохранить событие</button>
           <button type="button" className="chip" onClick={onCancel}>отмена</button>
+          {refreshPending && (
+            <button type="button" className="chip" onClick={() => void run(onChange, false)}>обновить расписание</button>
+          )}
           {stale && (
             <button type="button" className="chip" onClick={() => void run(onChange, false)}>сбросить правки и обновить</button>
           )}
-          {event && !stale && (confirmDelete ? (
+          {event && !stale && !refreshPending && (confirmDelete ? (
             <>
               <button type="button" className="chip chip-danger"
                 onClick={() => void run(() => api.removeEvent(event.id, event.revision))}>
