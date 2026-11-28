@@ -1,105 +1,94 @@
-> ✅ Выполнено 2026-09-23. Оставлено как справка и как шаблон для похожих переездов.
+# Переезд todo с systemd на Docker
 
-# Переезд todo с systemd на Docker (VPS 95.85.252.88)
+Хостовый nginx остаётся фронт-прокси (TLS не трогаем), контейнер слушает :8090.
+Старый systemd-бэкенд НЕ гасим до конца — откат должен оставаться в один шаг.
 
-Разведка проведена, значения ниже — настоящие.
+## 0. Разведка (ничего не меняет)
 
-| Что | Значение |
-|---|---|
-| systemd-юнит | `todo-api.service` |
-| проект | `/root/todo` |
-| бинарник | `/root/todo/todo-api` |
-| переменные | `/etc/todo-api.env` (там DB_URL с паролем) |
-| база | `todo_vps_db`, владелец `todo_user`, хостовый Postgres `127.0.0.1:5432` |
-| статика | `/var/www/todo-frontend` |
-| nginx-сайт | `/etc/nginx/sites-enabled/todo-frontend` |
-| Docker | 29.4.1, уже установлен |
+```bash
+ssh root@95.85.252.88
+systemctl list-units --type=service | grep -i todo    # точное имя юнита
+systemctl cat <юнит> | grep -E 'ExecStart|WorkingDirectory'
+ls -la /путь/к/todo/.envlocal                          # config.Load читает ЕГО первым
+systemctl cat <todo-api.service> | grep -E 'ExecStart|WorkingDirectory'
+ls -la ./todo/.envlocal
+systemctl cat <юнит> | grep -E 'Environment|EnvironmentFile'
+sudo -u postgres psql -l                               # имя базы и владелец
+docker --version || echo "docker не установлен"
+ls /etc/nginx/sites-enabled/                           # где конфиг сайта
+```
 
-Занятые порты: 80 и 8095 (nginx), 8080 (todo-api), 5432 (postgres),
-3000/8081/5433 (finance-tracker), 8090 (beszel).
-Берём свободные: **8082** (API), **8091** (фронт), **5434** (БД).
+Выписать: имя юнита, путь проекта, имя базы и её владельца.
 
-Сайт слушает **8095**, а не 80 — на 80 у nginx другой сайт.
-
-Старый systemd НЕ гасим до самого конца — откат в один шаг.
+Старый пароль НЕ нужен: контейнерная база создаётся с нуля, пароль для неё
+придумываешь новый. Совпасть должны только имя юзера и имя базы — иначе
+дамп упрётся в права на объекты.
 
 ## 1. Бэкап базы — ДО всего остального
 
 ```bash
-cd /tmp    # иначе postgres ругнётся "could not change directory to /root"
-su postgres -c 'pg_dump -d todo_vps_db --clean --if-exists' > /tmp/todo-backup-$(date +%F).sql
-ls -lh /tmp/todo-backup-*.sql
-grep -c 'COPY\|INSERT' /tmp/todo-backup-*.sql    # данные на месте?
+# через системного пользователя postgres — пароль не спросит (peer auth)
+sudo -u postgres pg_dump -d todo_vps_db  --clean --if-exists \
+     -f /tmp/todo-backup-$(date +%F).sql
+sudo chown $USER /tmp/todo-backup-*.sql
+ls -lh /tmp/todo-backup-*.sql     # убедиться, что не пустой
+grep -c 'INSERT\|COPY' /tmp/todo-backup-*.sql   # и что там есть данные
 ```
-
-## 2. Код
+todo_vps_db     | todo_user
+## 2. Подтянуть код
 
 ```bash
-cd /root/todo && git pull origin main
+git pull origin main
 ```
 
-## 3. Создать /root/todo/.env
+## 3. Дописать в серверный .env
 
-Его нет и в git он не попадёт. Пароль придумываешь НОВЫЙ — контейнерная
-база создаётся с нуля, старый из /etc/todo-api.env не нужен.
+`.env` в git не лежит, `git pull` его не перезапишет. Добавить:
 
-```bash
-cat > /root/todo/.env <<'ENV'
-ENV=prod
-HTTP_SHUTDOWN_TIMEOUT=10s
+```
+POSTGRES_USER=<владелец базы, из psql -l>
+POSTGRES_PASSWORD=<любой новый, придумать>
+POSTGRES_DB=<имя базы, из psql -l>
 
-POSTGRES_USER=todo_user
-POSTGRES_PASSWORD=ПРИДУМАТЬ_НОВЫЙ
-POSTGRES_DB=todo_vps_db
-
-BIND_IP=127.0.0.1
-API_PORT=8082
-FRONTEND_PORT=8091
-DB_PORT=5434
-
+API_PORT=8082        # НЕ 8080 — его пока занимает systemd-бэкенд
+FRONTEND_PORT=8090
+DB_PORT=5433         # НЕ 5432 — его занимает хостовый Postgres
 VITE_API_URL=
-ENV
-chmod 600 /root/todo/.env
 ```
 
-ВАЖНО: пароль должен быть в .env ДО первого `up`. Postgres читает
-POSTGRES_PASSWORD только при инициализации пустого тома — поменять потом
-без пересоздания тома нельзя.
+ВАЖНО: пароль должен попасть в .env ДО первого `up`. Postgres читает
+POSTGRES_PASSWORD только при инициализации пустого тома; поменять потом,
+не пересоздавая том, нельзя (напоролись на это локально).
 
-VITE_API_URL пустой намеренно: фронт будет слать относительные /todos,
-их проксирует nginx внутри контейнера. Старый бандл ходил напрямую
-на http://95.85.252.88:8080 — после переезда так уже не нужно.
-
-## 4. Поднять стек (старый всё ещё работает)
+## 4. Поднять стек (старый пока жив)
 
 ```bash
-cd /root/todo
 docker compose up -d --build
-docker compose ps                  # db и backend → healthy
+docker compose ps                 # db и backend должны стать healthy
 docker compose logs backend | tail
 ```
 
-## 5. Залить дамп
+## 5. Залить дамп в контейнерную базу
+
+init.sql создаст пустую таблицу, дамп с `--clean` её заменит на боевую.
 
 ```bash
-docker compose exec -T db psql -U todo_user -d todo_vps_db < /tmp/todo-backup-*.sql
-curl -s localhost:8091/todos | head -c 300
+docker compose exec -T db psql -U <POSTGRES_USER> -d <POSTGRES_DB> \
+    < /tmp/todo-backup-*.sql
+curl -s localhost:8082/todos | head -c 300      # данные на месте?
+curl -s localhost:8090/todos | head -c 300      # через nginx контейнера
 ```
 
-Пусто или ошибка → СТОП. systemd работает, ничего не потеряно.
+Если тут пусто или ошибка — СТОП, systemd ещё работает, ничего не потеряно.
 
-## 6. Переключить nginx
+## 6. Переключить хостовый nginx на контейнер
 
-В `/etc/nginx/sites-enabled/todo-frontend` заменить блок, отдающий статику
-из /var/www/todo, на проксирование в контейнер:
+В конфиге сайта заменить отдачу статики из /var/www/todo-frontend и
+проксирование на старый бэкенд одним блоком:
 
 ```nginx
-server {
-    listen 8095;
-    server_name _;
-
 location / {
-    proxy_pass http://127.0.0.1:8091;
+    proxy_pass http://127.0.0.1:8090;
     proxy_http_version 1.1;
     proxy_set_header Host              $host;
     proxy_set_header X-Real-IP         $remote_addr;
@@ -109,36 +98,31 @@ location / {
 ```
 
 ```bash
-cp /etc/nginx/sites-enabled/todo-frontend /root/todo-frontend.nginx.bak
 nginx -t && systemctl reload nginx
 ```
 
-Проверить сайт в браузере. Не ок → вернуть бэкап, reload.
+Проверить сайт в браузере. Не ок → вернуть старый конфиг, reload, откат готов.
 
-## 7. Погасить systemd — только после проверки
+## 7. Погасить systemd — только когда всё проверено
 
 ```bash
-systemctl stop todo-api.service
-systemctl disable todo-api.service
+systemctl stop <юнит>
+systemctl disable <юнит>
 ```
 
-После этого 8080 освобождается. Старый API торчал на `*:8080`, то есть
-был доступен из интернета — если в фаерволе открыт 8080, закрыть.
-
-Не удалять: `/etc/todo-api.env`, `/root/todo/todo-api`, `/var/www/todo`,
-`/root/todo-frontend.nginx.bak` — пока не убедишься, что всё живёт неделю.
+Опционально: освободив 8080, можно вернуть `API_PORT=8080` в .env
+и сделать `docker compose up -d`.
 
 ## Откат на любом шаге
 
 ```bash
-cd /root/todo && docker compose down          # том с данными остаётся
-cp /root/todo-frontend.nginx.bak /etc/nginx/sites-enabled/todo-frontend
-nginx -t && systemctl reload nginx
-systemctl start todo-api.service
+docker compose down              # том с данными остаётся
+systemctl start <юнит>
+# вернуть прежний конфиг nginx + systemctl reload nginx
 ```
 
 ## Обновления после переезда
 
 ```bash
-cd /root/todo && git pull && docker compose up -d --build
+cd /путь/к/todo && git pull && docker compose up -d --build
 ```

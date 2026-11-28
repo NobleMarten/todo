@@ -5,7 +5,7 @@ import { useAutosize } from '../hooks/useAutosize'
 import { useOpenTask } from '../hooks/useOpenTask'
 import { useProjects } from '../hooks/useProjects'
 import { statsOf, useTask } from '../hooks/useTasks'
-import { todayStr } from '../lib/date'
+import { addDays, todayStr } from '../lib/date'
 import { PRIORITIES, PRIORITY_LABEL, TITLE_MAX } from '../lib/format'
 import { taskFacts } from '../lib/stats'
 import { DatePicker } from './DatePicker'
@@ -78,6 +78,7 @@ function TaskCard({ task, update, addSubtask, updateSubtask, remove, onClose }: 
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [showTiming, setShowTiming] = useState(false)
   const today = todayStr()
+  const tomorrow = addDays(today, 1)
   const isSubtask = task.parent_id !== null
   const project = projects.find((p) => p.id === task.project_id)
   // карточка открыта из строки списка: подзадачи ещё в пути, счётчик уже известен из строки
@@ -160,6 +161,20 @@ function TaskCard({ task, update, addSubtask, updateSubtask, remove, onClose }: 
           today={today}
           onChange={(v) => update({ scheduled_for: v })}
         />
+        {!task.done && (
+          <div className="card-chips">
+            {task.scheduled_for !== tomorrow && (
+              <button className="chip" onClick={() => update({ scheduled_for: tomorrow })}>
+                на завтра
+              </button>
+            )}
+            {task.scheduled_for && (
+              <button className="chip" onClick={() => update({ scheduled_for: null })}>
+                убрать из плана
+              </button>
+            )}
+          </div>
+        )}
         {!isSubtask && !task.done && (
           <RepeatField
             value={task.repeat}
