@@ -1,22 +1,18 @@
-import { lazy, Suspense, useState } from 'react'
+import { lazy, Suspense } from 'react'
 import type { DateStr, Task } from '../api/types'
 
 const ScheduleContent = lazy(() => import('./ScheduleContent'))
+const PlanningDemo = import.meta.env.DEV && import.meta.env.VITE_PLANNING_DEMO === '1'
+  ? lazy(() => import('./PlanningDemo'))
+  : null
 
-export function DaySchedule({ date, tasks, canPlan = false }: { date: DateStr; tasks: Task[]; canPlan?: boolean }) {
-  const [open, setOpen] = useState(false)
+export function DaySchedule({ date, tasks, canPlan }: { date: DateStr; tasks: Task[]; canPlan: boolean }) {
   return (
     <section className="task-section" aria-label="расписание дня">
-      <div>
-        <button type="button" className="chip" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
-          расписание дня
-        </button>
-      </div>
-      {open && (
-        <Suspense fallback={<p className="muted" role="status">загрузка расписания…</p>}>
-          <ScheduleContent key={date} date={date} tasks={tasks} canPlan={canPlan} />
-        </Suspense>
-      )}
+      <Suspense fallback={<p className="muted" role="status">загрузка расписания…</p>}>
+        {PlanningDemo && canPlan ? <PlanningDemo key={date} date={date} />
+          : <ScheduleContent key={date} date={date} tasks={tasks} canPlan={canPlan} />}
+      </Suspense>
     </section>
   )
 }

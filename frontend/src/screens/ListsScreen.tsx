@@ -143,6 +143,9 @@ export function ListsScreen({ theme, onToggleTheme }: Props) {
           )}
         </section>
       )}
+      <div className="task-section">
+        <Link to="/settings/planning" className="chip">настройки планирования</Link>
+      </div>
     </div>
   )
 }

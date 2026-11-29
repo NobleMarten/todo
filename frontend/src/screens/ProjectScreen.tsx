@@ -200,6 +200,7 @@ function ListView({ spec, smartTitle, emptyText }: ViewProps) {
 
       {canAdd && (
         <QuickAdd
+          mode="toggle"
           placeholder={
             spec.view === 'today' ? 'задача на сегодня…' : project ? `задача в ${project.name}…` : 'задача во входящие…'
           }

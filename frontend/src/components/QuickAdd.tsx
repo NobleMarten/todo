@@ -10,6 +10,7 @@ interface Props {
   placeholder: string
   label: string
   projects: Project[] // куда можно попасть через #имя
+  mode?: 'simple' | 'advanced' | 'toggle'
   inline?: boolean // в потоке экрана («Неделя»), а не пристыковано к низу
   /** null — не получилось (ошибку показывает экран); hint — куда ушла задача, если не в этот вид. */
   onAdd: (p: QuickParse) => Promise<{ hint?: string } | null>
@@ -19,17 +20,19 @@ interface Props {
  * Поле быстрого добавления, пристыкованное к низу экрана списка (макет B2).
  * Разбор #списка, !приоритета, дедлайна и @дня работы — lib/quickAdd; распознанное показывается чипами до отправки.
  */
-export function QuickAdd({ placeholder, label, projects, inline, onAdd }: Props) {
+export function QuickAdd({ placeholder, label, projects, inline, mode = 'advanced', onAdd }: Props) {
   const [text, setText] = useState('')
+  const [showAdvanced, setShowAdvanced] = useState(false)
   const [busy, setBusy] = useState(false)
   const [hint, setHint] = useState<string | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const submitting = useRef(false)
   const today = todayStr()
-  const parsed = parseQuickAdd(text, projects, today)
+  const advanced = mode === 'advanced' || (mode === 'toggle' && showAdvanced)
+  const parsed: QuickParse = advanced ? parseQuickAdd(text, projects, today) : { title: text.trim() }
   const hasChips = Boolean(parsed.project || parsed.priority || parsed.dueDate || parsed.scheduledFor || parsed.repeat)
   // набирается #тег — под полем подсказки списков, по нажатию тег дописывается целиком
-  const tag = parsed.project ? null : typingTag(text)
+  const tag = !advanced || parsed.project ? null : typingTag(text)
   const suggestions = tag === null ? [] : suggestProjects(tag, projects).slice(0, 6)
 
   const pickProject = (p: Project) => {
@@ -129,7 +132,7 @@ export function QuickAdd({ placeholder, label, projects, inline, onAdd }: Props)
           onChange={(e) => setText(e.target.value)}
           placeholder={placeholder}
           aria-label={label}
-          maxLength={TITLE_MAX + 40} // служебные слова вырезаются, лимит заголовка проверяем по разобранному
+          maxLength={TITLE_MAX + (advanced ? 40 : 0)} // служебные слова вырезаются, лимит заголовка проверяем по разобранному
           enterKeyHint="done"
         />
         <button
@@ -141,6 +144,10 @@ export function QuickAdd({ placeholder, label, projects, inline, onAdd }: Props)
           {busy ? <SpinIcon /> : <PlusIcon />}
         </button>
       </div>
+      {mode === 'toggle' && (
+        <button type="button" className="chip quick-add-mode" aria-pressed={showAdvanced}
+          onClick={() => setShowAdvanced((value) => !value)}>расширенный ввод</button>
+      )}
     </form>
   )
 }

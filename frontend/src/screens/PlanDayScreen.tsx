@@ -58,7 +58,7 @@ export function PlanDayScreen() {
 
   return (
     <div className="screen plan-screen">
-      <ScreenHeader back="/today" title="Собрать день">
+      <ScreenHeader back="/week?view=schedule" title="Задачи для переноса">
         <p className="plan-hint">выбери 5–7 задач — остальные останутся в списках и не будут мозолить глаза</p>
       </ScreenHeader>
 
@@ -77,10 +77,10 @@ export function PlanDayScreen() {
           <>
             {s.overdue.length > 0 && (
               <section className="task-section">
-                <div className="section-label tone-overdue">просрочено · {s.overdue.length}</div>
+                <div className="section-label tone-overdue">просрочено и пропущено · {s.overdue.length}</div>
                 <div className="group">
                   {s.overdue.map((t) => (
-                    <PlanRow key={t.id} {...rowProps(t)} aside={shortDate(t.due_date!)} danger />
+                    <PlanRow key={t.id} {...rowProps(t)} aside={shortDate(t.due_date ?? t.scheduled_for!)} danger />
                   ))}
                 </div>
               </section>

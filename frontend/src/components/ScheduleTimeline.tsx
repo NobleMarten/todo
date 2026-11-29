@@ -10,7 +10,7 @@ export function ScheduleTimeline({ blocks, date, zone, onEditEvent, onOpenTask }
 }) {
   if (!blocks.length) return <p className="muted">нет блоков в расписании</p>
   return (
-    <ol className="task-list">
+    <ol className="task-list schedule-timeline">
       {blocks.map((block) => {
         const interval = scheduleIntervalLabel(block.start, block.end, date, zone)
         return (
