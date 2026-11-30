@@ -30,6 +30,7 @@ export default function TaskTimingForm({ api, taskId, demo = false }: {
   const [loadAttempt, setLoadAttempt] = useState(0)
   const [loading, setLoading] = useState(true)
   const [conflict, setConflict] = useState(false)
+  const [customDuration, setCustomDuration] = useState(false)
 
   const date = draft?.scheduled_for
   const clock = draft?.clock
@@ -121,16 +122,34 @@ export default function TaskTimingForm({ api, taskId, demo = false }: {
                   ...draft, scheduled_for: event.target.value || null, clock: '', startChoice: '', pinned: false,
                 })} />
             </label>
-            <label>длительность, мин
-              <input className="text-input" type="number" min={1} max={1440}
-                value={draft.duration_minutes ?? ''} onChange={(event) => {
-                  const duration = event.target.valueAsNumber
-                  setDraft({
-                    ...draft, duration_minutes: Number.isFinite(duration) ? duration : null,
-                    pinned: Number.isFinite(duration) && draft.pinned,
-                  })
-                }} />
-            </label>
+            <fieldset className="planning-fields">
+              <legend>длительность</legend>
+              <div className="card-chips">
+                {[null, 15, 30, 45, 60].map((value) => (
+                  <button key={value ?? 'empty'} type="button" className="chip"
+                    aria-pressed={!customDuration && draft.duration_minutes === value}
+                    onClick={() => {
+                      setCustomDuration(false)
+                      setStatus('')
+                      setDraft({ ...draft, duration_minutes: value, pinned: value !== null && draft.pinned })
+                    }}>{value === null ? 'без оценки' : `${value} мин`}</button>
+                ))}
+                <button type="button" className="chip" aria-expanded={customDuration}
+                  onClick={() => setCustomDuration((value) => !value)}>другая</button>
+              </div>
+              {(customDuration || (draft.duration_minutes !== null && ![15, 30, 45, 60].includes(draft.duration_minutes))) && (
+                <label>длительность, мин
+                  <input className="text-input" type="number" min={1} max={1440}
+                    value={draft.duration_minutes ?? ''} onChange={(event) => {
+                      const duration = event.target.valueAsNumber
+                      setDraft({
+                        ...draft, duration_minutes: Number.isFinite(duration) ? duration : null,
+                        pinned: Number.isFinite(duration) && draft.pinned,
+                      })
+                    }} />
+                </label>
+              )}
+            </fieldset>
             <label>начало
               <input className="text-input" type="time" value={draft.clock} disabled={!draft.scheduled_for}
                 onChange={(event) => setDraft({

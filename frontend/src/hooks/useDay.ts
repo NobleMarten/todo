@@ -1,15 +1,12 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { errorText } from '../api/client'
+import { ApiError, errorText } from '../api/client'
 import { getDay, getSuggestions, planDay } from '../api/day'
-import { patchTask, reorderTasks } from '../api/tasks'
+import { createTask, patchTask, reorderTasks } from '../api/tasks'
 import type { DateStr, Day, Suggestions, Task, TaskPatch } from '../api/types'
 import { todayStr } from '../lib/date'
 import { scheduleDelete } from '../lib/pendingDelete'
 import { notifyChanged } from '../lib/sync'
 import { useCached } from './useCached'
-
-type ActiveBlock = 'planned' | 'overdue' | 'carry_over'
-const ACTIVE_BLOCKS: ActiveBlock[] = ['planned', 'overdue', 'carry_over']
 
 function without(d: Day, ids: Set<number>): Day {
   return {
@@ -18,13 +15,6 @@ function without(d: Day, ids: Set<number>): Day {
     overdue: d.overdue.filter((t) => !ids.has(t.id)),
     carry_over: d.carry_over.filter((t) => !ids.has(t.id)),
     done_today: d.done_today.filter((t) => !ids.has(t.id)),
-  }
-}
-
-function findTask(d: Day, id: number): Task | undefined {
-  for (const b of [...ACTIVE_BLOCKS, 'done_today'] as const) {
-    const t = d[b].find((x) => x.id === id)
-    if (t) return t
   }
 }
 
@@ -106,22 +96,32 @@ export function useDay() {
     scheduleDelete(id, task?.title ?? '')
   }, [setDay])
 
-  /** «Перенести на сегодня»: одним POST /day/plan, задачи встают в конец плана. */
-  const moveToToday = useCallback(
-    (ids: number[]) => {
-      const d0 = dayRef.current
-      if (!d0 || ids.length === 0) return Promise.resolve()
-      return run(
-        (d) => {
-          const moved = ids.map((id) => findTask(d, id)).filter((t): t is Task => Boolean(t))
-          const rest = without(d, new Set(ids))
-          return { ...rest, planned: [...rest.planned, ...moved.map((t) => ({ ...t, scheduled_for: d.date }))] }
-        },
-        () => planDay(d0.date, ids),
-      )
-    },
-    [run],
-  )
+  const add = useCallback(async (title: string, projectID: number | null) => {
+    setActionError(null)
+    try {
+      const task = await createTask({ title, project_id: projectID, scheduled_for: date })
+      setDay((current) => {
+        const snapshot = current ?? {
+          date, planned: [], overdue: [], carry_over: [], done_today: [],
+          counts: { planned: 0, done: 0, overdue: 0 },
+        }
+        if (snapshot.planned.some((item) => item.id === task.id)) return snapshot
+        const planned = [...snapshot.planned, task]
+        return { ...snapshot, planned, counts: { ...snapshot.counts, planned: planned.length } }
+      })
+      notify()
+      void refresh()
+      return true
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 0) {
+        setActionError('ответ не получен. Проверь список перед повторным добавлением.')
+        void refresh()
+      } else {
+        setActionError(errorText(err, 'не удалось добавить задачу'))
+      }
+      return false
+    }
+  }, [date, notify, refresh, setDay])
 
   /** Новый порядок плана дня (полный список planned). */
   const reorderPlanned = useCallback(
@@ -139,6 +139,7 @@ export function useDay() {
 
   return {
     day,
+    date,
     loading: c.loading,
     error: c.error,
     actionError,
@@ -147,7 +148,7 @@ export function useDay() {
     toggle,
     update,
     remove,
-    moveToToday,
+    add,
     reorderPlanned,
   }
 }
@@ -168,7 +169,15 @@ export function useSuggestions() {
     setError(null)
     try {
       const [s, d] = await Promise.all([getSuggestions(date), getDay(date)])
-      setSuggestions(s)
+      const seen = new Set(s.overdue.map((task) => task.id))
+      const carry = d.carry_over.filter((task) => !seen.has(task.id))
+      const carried = new Set(carry.map((task) => task.id))
+      setSuggestions({
+        ...s,
+        overdue: [...s.overdue, ...carry],
+        due_soon: s.due_soon.filter((task) => !carried.has(task.id)),
+        stale: s.stale.filter((task) => !carried.has(task.id)),
+      })
       setPlannedCount(d.counts.planned)
     } catch (e) {
       setError(errorText(e, 'не удалось загрузить подсказки'))

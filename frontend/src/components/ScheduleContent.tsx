@@ -9,6 +9,7 @@ import { PlanActions } from './PlanActions'
 import { FixedEventForm } from './FixedEventForm'
 import { scheduleWarning } from '../lib/scheduleDisplay'
 import { ScheduleTimeline } from './ScheduleTimeline'
+import './planning-fields.css'
 
 export default function ScheduleContent({ date, tasks, canPlan }: { date: DateStr; tasks: Task[]; canPlan: boolean }) {
   const [planning, setPlanning] = useState(false)

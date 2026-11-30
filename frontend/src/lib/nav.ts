@@ -9,10 +9,10 @@ export function hidesTabBar(pathname: string): boolean {
 
 /**
  * Куда ведёт «назад» с экрана (как стрелка в его шапке): список → «Списки», поиск → «Списки»,
- * «Собрать день» → «Сегодня». null — корень вкладки, «назад» там нет (свайп от края не работает).
+ * «Собрать день» → «Неделя». null — корень вкладки, «назад» там нет (свайп от края не работает).
  */
 export function parentOf(pathname: string): string | null {
-  if (pathname === '/plan') return '/today'
-  if (pathname === '/search' || /^\/lists\/[^/]+$/.test(pathname)) return '/lists'
+  if (pathname === '/plan') return '/week?view=schedule'
+  if (pathname === '/settings/planning' || pathname === '/search' || /^\/lists\/[^/]+$/.test(pathname)) return '/lists'
   return null
 }

@@ -29,6 +29,7 @@ const loadArchive = () => import('./screens/ArchiveScreen')
 const loadSearch = () => import('./screens/SearchScreen')
 const WeekScreen = lazy(() => loadWeek().then((m) => ({ default: m.WeekScreen })))
 const ArchiveScreen = lazy(() => loadArchive().then((m) => ({ default: m.ArchiveScreen })))
+const PlanningSettingsScreen = lazy(() => import('./screens/PlanningSettingsScreen'))
 const SearchScreen = lazy(() => loadSearch().then((m) => ({ default: m.SearchScreen })))
 
 /**
@@ -115,6 +116,7 @@ export default function App() {
             <Route path="/week" element={<WeekScreen />} />
             <Route path="/search" element={<SearchScreen />} />
             <Route path="/lists" element={<ListsScreen theme={theme} onToggleTheme={toggle} />} />
+            <Route path="/settings/planning" element={<PlanningSettingsScreen />} />
             <Route path="/lists/:id" element={<ProjectScreen />} />
             <Route path="/archive" element={<ArchiveScreen user={auth.user} onLogout={auth.logout} />} />
             <Route path="*" element={<Navigate to="/today" replace />} />

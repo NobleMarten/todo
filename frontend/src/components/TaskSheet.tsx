@@ -77,6 +77,7 @@ function TaskCard({ task, update, addSubtask, updateSubtask, remove, onClose }: 
   const [pickingProject, setPickingProject] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [showTiming, setShowTiming] = useState(false)
+  const [showParameters, setShowParameters] = useState(false)
   const today = todayStr()
   const tomorrow = addDays(today, 1)
   const isSubtask = task.parent_id !== null
@@ -119,20 +120,6 @@ function TaskCard({ task, update, addSubtask, updateSubtask, remove, onClose }: 
             {project?.name ?? 'входящие'}
           </button>
         )}
-
-        <div className="segment" role="radiogroup" aria-label="приоритет">
-          {PRIORITIES.map((p: Priority) => (
-            <button
-              key={p}
-              className={`segment-btn prio-${p} ${task.priority === p ? 'active' : ''}`}
-              role="radio"
-              aria-checked={task.priority === p}
-              onClick={() => task.priority !== p && update({ priority: p })}
-            >
-              {PRIORITY_LABEL[p]}
-            </button>
-          ))}
-        </div>
       </div>
 
       {pickingProject && !isSubtask && (
@@ -146,58 +133,81 @@ function TaskCard({ task, update, addSubtask, updateSubtask, remove, onClose }: 
         />
       )}
 
-      <div className="date-fields">
-        <DatePicker
-          kind="due"
-          label="дедлайн — когда нельзя позже"
-          value={task.due_date}
-          today={today}
-          onChange={(v) => update({ due_date: v })}
-        />
-        <DatePicker
-          kind="scheduled"
-          label="делаю — когда сажусь за неё"
-          value={task.scheduled_for}
-          today={today}
-          onChange={(v) => update({ scheduled_for: v })}
-        />
-        {!task.done && (
-          <div className="card-chips">
-            {task.scheduled_for !== tomorrow && (
-              <button className="chip" onClick={() => update({ scheduled_for: tomorrow })}>
-                на завтра
-              </button>
-            )}
-            {task.scheduled_for && (
-              <button className="chip" onClick={() => update({ scheduled_for: null })}>
-                убрать из плана
-              </button>
-            )}
-          </div>
-        )}
-        {!isSubtask && !task.done && (
-          <RepeatField
-            value={task.repeat}
-            base={task.scheduled_for ?? task.due_date ?? today}
-            onChange={(v) => update({ repeat: v })}
-          />
-        )}
-      </div>
+      <section className="card-section">
+        <div>
+          <button type="button" className="chip" aria-expanded={showParameters}
+            onClick={() => setShowParameters((value) => !value)}>параметры задачи</button>
+        </div>
+        {showParameters && (
+          <div className="task-parameters">
+            <div className="segment" role="radiogroup" aria-label="приоритет">
+              {PRIORITIES.map((p: Priority) => (
+                <button
+                  key={p}
+                  className={`segment-btn prio-${p} ${task.priority === p ? 'active' : ''}`}
+                  role="radio"
+                  aria-checked={task.priority === p}
+                  onClick={() => task.priority !== p && update({ priority: p })}
+                >
+                  {PRIORITY_LABEL[p]}
+                </button>
+              ))}
+            </div>
+            <div className="date-fields">
+              <DatePicker
+                kind="due"
+                label="дедлайн — когда нельзя позже"
+                value={task.due_date}
+                today={today}
+                onChange={(v) => update({ due_date: v })}
+              />
+              <DatePicker
+                kind="scheduled"
+                label="делаю — когда сажусь за неё"
+                value={task.scheduled_for}
+                today={today}
+                onChange={(v) => update({ scheduled_for: v })}
+              />
+              {!task.done && (
+                <div className="card-chips">
+                  {task.scheduled_for !== tomorrow && (
+                    <button className="chip" onClick={() => update({ scheduled_for: tomorrow })}>
+                      на завтра
+                    </button>
+                  )}
+                  {task.scheduled_for && (
+                    <button className="chip" onClick={() => update({ scheduled_for: null })}>
+                      убрать из плана
+                    </button>
+                  )}
+                </div>
+              )}
+              {!isSubtask && !task.done && (
+                <RepeatField
+                  value={task.repeat}
+                  base={task.scheduled_for ?? task.due_date ?? today}
+                  onChange={(v) => update({ repeat: v })}
+                />
+              )}
+            </div>
 
-      {task.revision !== undefined && !isSubtask && !task.done && (
-        <section className="card-section" aria-label="время задачи">
-          <div>
-            <button type="button" className="chip" aria-expanded={showTiming} onClick={() => setShowTiming((value) => !value)}>
-              время задачи
-            </button>
+            {task.revision !== undefined && !isSubtask && !task.done && (
+              <section className="card-section" aria-label="время задачи">
+                <div>
+                  <button type="button" className="chip" aria-expanded={showTiming} onClick={() => setShowTiming((value) => !value)}>
+                    время задачи
+                  </button>
+                </div>
+                {showTiming && (
+                  <Suspense fallback={<p className="muted" role="status">загрузка времени…</p>}>
+                    <TaskTimingForm api={taskTimingApi} taskId={task.id} />
+                  </Suspense>
+                )}
+              </section>
+            )}
           </div>
-          {showTiming && (
-            <Suspense fallback={<p className="muted" role="status">загрузка времени…</p>}>
-              <TaskTimingForm api={taskTimingApi} taskId={task.id} />
-            </Suspense>
-          )}
-        </section>
-      )}
+        )}
+      </section>
 
       {!isSubtask && (
         <section className="card-section">

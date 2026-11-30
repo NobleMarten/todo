@@ -543,8 +543,21 @@ ul { list-style: none; }
 .task-section { margin-top: 16px; display: flex; flex-direction: column; gap: 8px; }
 .screen-header + .task-section,
 .screen-header + .empty { margin-top: 14px; }
-.today-settings { margin-top: 8px; }
-.today-settings + .focus-card { margin-top: 12px; }
+.today-project-filter-control { position: relative; display: inline-flex; max-width: 100%; }
+.today-project-filter { appearance: none; min-width: 0; max-width: 100%; padding-right: 30px; }
+.today-project-filter-arrow {
+  display: flex;
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+.today-header ~ .task-section + .focus-card { margin-top: 12px; }
+.week-day-mode { margin-bottom: 10px; }
+.task-parameters { display: grid; gap: 10px; margin-top: 10px; }
+.quick-add-mode { align-self: flex-start; }
+.quick-add-mode[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); }
 .task-list { display: flex; flex-direction: column; gap: 8px; }
 /* докрутка к новой строке (lib/reveal): снизу место под пристыкованным полем быстрого ввода */
 .task-list > li { scroll-margin: 16px 0 calc(150px + env(safe-area-inset-bottom)); }

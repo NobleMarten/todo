@@ -9,7 +9,7 @@ const TABS = [
     to: '/lists',
     label: 'списки',
     icon: <LinesIcon size={20} />,
-    match: (p: string) => p.startsWith('/lists') || p === '/search',
+    match: (p: string) => p.startsWith('/lists') || p === '/settings/planning' || p === '/search',
   },
   { to: '/archive', label: 'итоги', icon: <ChartIcon size={20} />, match: (p: string) => p === '/archive' },
 ]

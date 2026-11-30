@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { AnimatePresence, motion, type PanInfo } from 'framer-motion'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import type { DateStr, Project, Task, Week } from '../api/types'
 import { AnimatedRow } from '../components/AnimatedRow'
 import { EmptyState } from '../components/EmptyState'
@@ -49,6 +49,13 @@ export function WeekScreen() {
   const inWeek = (d: string | null): d is DateStr => d !== null && DATE_RE.test(d) && d >= from && d <= to
   const selected = inWeek(dayParam) ? dayParam : inWeek(today) ? today : from
   const isCurrent = from === mondayOf(today)
+  const scheduleView = params.get('view') === 'schedule'
+  const switchView = (showSchedule: boolean) => {
+    const next = new URLSearchParams(params)
+    if (showSchedule) next.set('view', 'schedule')
+    else next.delete('view')
+    setParams(next, { replace: true })
+  }
 
   const { week, staleWeek, loading, error, actionError, clearActionError, reload, toggle, schedule, update, remove, add } =
     useWeek(from)
@@ -160,65 +167,85 @@ export function WeekScreen() {
             )}
           </div>
 
-          {dayData && (
-            // другой день — другой список: без анимаций ухода старых строк
-            <ul key={selected} className="task-list week-list">
-              <AnimatePresence initial={false}>
-                {[...dayData.deadlines, ...dayData.scheduled].map((t) => (
-                  <AnimatedRow key={`${t.id}-${t.scheduled_for === selected ? 's' : 'd'}`} id={t.id}>
-                    <DayDrag onHover={setDropDay} onDrop={dropOn(t)}>
-                      {(controls) => (
-                        <TaskRow
-                          task={t}
-                          today={today}
-                          project={projectOf(t)}
-                          dragControls={controls}
-                          alert={t.due_date === selected && selected <= today}
-                          onToggle={toggle}
-                          onSetDue={setDue}
-                          onDelete={removeTask}
-                          onToday={toToday}
-                        />
-                      )}
-                    </DayDrag>
-                  </AnimatedRow>
-                ))}
-                {dayData.done.map((t) => (
-                  <AnimatedRow key={`${t.id}-done`} id={t.id}>
-                    <DoneRow task={t} project={projectOf(t)} onUndo={() => toggle(t)} />
-                  </AnimatedRow>
-                ))}
-              </AnimatePresence>
-            </ul>
+          <div className="segment week-day-mode" aria-label="вид выбранного дня">
+            <button type="button" className={`segment-btn ${!scheduleView ? 'active' : ''}`}
+              aria-pressed={!scheduleView} onClick={() => switchView(false)}>Задачи</button>
+            <button type="button" className={`segment-btn ${scheduleView ? 'active' : ''}`}
+              aria-pressed={scheduleView} onClick={() => switchView(true)}>Расписание</button>
+          </div>
+
+          {scheduleView ? (
+            <>
+              <DaySchedule key={selected} date={selected} tasks={[...(dayData?.scheduled ?? []), ...(dayData?.done ?? [])]}
+                canPlan={selected === today} />
+              {selected === today && (
+                <div className="task-section">
+                  <Link className="chip" to="/plan">подобрать задачи вручную</Link>
+                </div>
+              )}
+            </>
+          ) : (
+            <>
+              {dayData && (
+                // другой день — другой список: без анимаций ухода старых строк
+                <ul key={selected} className="task-list week-list">
+                  <AnimatePresence initial={false}>
+                    {[...dayData.deadlines, ...dayData.scheduled].map((t) => (
+                      <AnimatedRow key={`${t.id}-${t.scheduled_for === selected ? 's' : 'd'}`} id={t.id}>
+                        <DayDrag onHover={setDropDay} onDrop={dropOn(t)}>
+                          {(controls) => (
+                            <TaskRow
+                              task={t}
+                              today={today}
+                              project={projectOf(t)}
+                              dragControls={controls}
+                              alert={t.due_date === selected && selected <= today}
+                              onToggle={toggle}
+                              onSetDue={setDue}
+                              onDelete={removeTask}
+                              onToday={toToday}
+                            />
+                          )}
+                        </DayDrag>
+                      </AnimatedRow>
+                    ))}
+                    {dayData.done.map((t) => (
+                      <AnimatedRow key={`${t.id}-done`} id={t.id}>
+                        <DoneRow task={t} project={projectOf(t)} onUndo={() => toggle(t)} />
+                      </AnimatedRow>
+                    ))}
+                  </AnimatePresence>
+                </ul>
+              )}
+              {dayData && dayData.scheduled.length + dayData.deadlines.length + dayData.done.length === 0 && (
+                <EmptyState art="calendar" compact hint="на этот день ничего — перетащи задачу из бэклога или добавь ниже" />
+              )}
+
+              <QuickAdd
+                inline
+                mode="toggle"
+                placeholder={`задача на ${weekdayShort(selected)}, ${shortDate(selected)}…`}
+                label={`новая задача на ${longDayLabel(selected)}`}
+                projects={projects}
+                onAdd={addTask}
+              />
+
+              {shown.upcoming.length > 0 && (
+                <section className="task-section">
+                  <div className="section-label">дедлайны впереди</div>
+                  <Upcoming tasks={shown.upcoming} today={today} />
+                </section>
+              )}
+
+              <Backlog
+                week={shown}
+                selected={selected}
+                projectOf={projectOf}
+                onHover={setDropDay}
+                onSchedule={schedule}
+              />
+            </>
           )}
-          {dayData && dayData.scheduled.length + dayData.deadlines.length + dayData.done.length === 0 && (
-            <EmptyState art="calendar" compact hint="на этот день ничего — перетащи задачу из бэклога или добавь ниже" />
-          )}
-
-          <QuickAdd
-            inline
-            placeholder={`задача на ${weekdayShort(selected)}, ${shortDate(selected)}…`}
-            label={`новая задача на ${longDayLabel(selected)}`}
-            projects={projects}
-            onAdd={addTask}
-          />
-
-          <DaySchedule date={selected} tasks={dayData?.scheduled ?? []} />
-
-          {shown.upcoming.length > 0 && (
-            <section className="task-section">
-              <div className="section-label">дедлайны впереди</div>
-              <Upcoming tasks={shown.upcoming} today={today} />
-            </section>
-          )}
-
-          <Backlog
-            week={shown}
-            selected={selected}
-            projectOf={projectOf}
-            onHover={setDropDay}
-            onSchedule={schedule}
-          />
         </>
       )}
     </div>

@@ -40,3 +40,13 @@
 .schedule-block .task-main {
   padding: 0;
 }
+
+.schedule-timeline {
+  list-style: none;
+  padding: 0;
+}
+
+.planning-fields .chip[aria-pressed="true"] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
