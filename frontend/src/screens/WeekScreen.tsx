@@ -165,13 +165,10 @@ export function WeekScreen() {
                   ` · ${dayData.deadlines.length} ${plural(dayData.deadlines.length, ['дедлайн', 'дедлайна', 'дедлайнов'])}`}
               </span>
             )}
-          </div>
-
-          <div className="segment week-day-mode" aria-label="вид выбранного дня">
-            <button type="button" className={`segment-btn ${!scheduleView ? 'active' : ''}`}
-              aria-pressed={!scheduleView} onClick={() => switchView(false)}>Задачи</button>
-            <button type="button" className={`segment-btn ${scheduleView ? 'active' : ''}`}
-              aria-pressed={scheduleView} onClick={() => switchView(true)}>Расписание</button>
+            <button type="button" className="chip week-schedule-toggle"
+              onClick={() => switchView(!scheduleView)}>
+              {scheduleView ? 'К задачам' : 'Расписание'}
+            </button>
           </div>
 
           {scheduleView ? (
@@ -218,7 +215,7 @@ export function WeekScreen() {
                 </ul>
               )}
               {dayData && dayData.scheduled.length + dayData.deadlines.length + dayData.done.length === 0 && (
-                <EmptyState art="calendar" compact hint="на этот день ничего — перетащи задачу из бэклога или добавь ниже" />
+                <EmptyState art="calendar" compact hint="на этот день пока нет задач" />
               )}
 
               <QuickAdd
@@ -231,10 +228,10 @@ export function WeekScreen() {
               />
 
               {shown.upcoming.length > 0 && (
-                <section className="task-section">
-                  <div className="section-label">дедлайны впереди</div>
+                <details className="task-section">
+                  <summary className="section-label">дедлайны впереди · {shown.upcoming.length}</summary>
                   <Upcoming tasks={shown.upcoming} today={today} />
-                </section>
+                </details>
               )}
 
               <Backlog
@@ -353,13 +350,11 @@ function Backlog({ week, selected, projectOf, onHover, onSchedule }: BacklogProp
   if (week.backlog_total === 0) return null
   const more = week.backlog_total - week.backlog.length
   return (
-    <section className="task-section backlog">
-      <div className="section-label backlog-head">
-        <span>
-          бэклог · <span className="mono-num">{week.backlog_total}</span>
-        </span>
-        <span className="backlog-hint">тяни на день ↑ или нажми — на {weekdayShort(selected)}</span>
-      </div>
+    <details className="task-section backlog">
+      <summary className="section-label">
+        задачи без дат · <span className="mono-num">{week.backlog_total}</span>
+      </summary>
+      <p className="backlog-hint">тяни на день ↑ или нажми — на {weekdayShort(selected)}</p>
       <div className="backlog-chips">
         {week.backlog.map((t) => (
           <DayDrag
@@ -391,6 +386,6 @@ function Backlog({ week, selected, projectOf, onHover, onSchedule }: BacklogProp
         ))}
         {more > 0 && <span className="backlog-more mono-num">+ ещё {more}</span>}
       </div>
-    </section>
+    </details>
   )
 }

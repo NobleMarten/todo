@@ -46,14 +46,17 @@ export function ArchiveScreen({ user, onLogout }: { user: string | null; onLogou
         error={stats.error}
         onReload={stats.reload}
         projects={projectById}
-      />
-
-      <div className="section-label stats-heading">активность</div>
-      <Activity
-        counts={activity.counts}
-        loading={activity.loading}
-        error={activity.error}
-        onReload={activity.reload}
+        activity={
+          <section>
+            <h2 className="section-label stats-activity-title">активность</h2>
+            <Activity
+              counts={activity.counts}
+              loading={activity.loading}
+              error={activity.error}
+              onReload={activity.reload}
+            />
+          </section>
+        }
       />
 
       <div className="section-label stats-heading">выполненные</div>

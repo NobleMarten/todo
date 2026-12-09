@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type ReactNode } from 'react'
+import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import type { Project } from '../api/types'
 import { ColorSwatches } from '../components/ProjectPicker'
@@ -6,15 +6,11 @@ import { ProjectRow } from '../components/ProjectRow'
 import { Logo, ScreenHeader } from '../components/ScreenHeader'
 import { SkeletonRows } from '../components/Skeleton'
 import {
-  AlertIcon,
   ChevronIcon,
-  LinesIcon,
   MoonIcon,
   PlusIcon,
   SearchIcon,
   SunIcon,
-  TargetIcon,
-  WeekIcon,
 } from '../components/icons'
 import { useProjects } from '../hooks/useProjects'
 import { useSmartCounts } from '../hooks/useTasks'
@@ -26,22 +22,12 @@ interface Props {
   onToggleTheme: () => void
 }
 
-/** Экран «Списки» (макет B1): смарт-виды 2×2, «мои списки», «новый список». */
 export function ListsScreen({ theme, onToggleTheme }: Props) {
   const { projects, archived, loading, error, actionError, clearActionError, reload, create, update } = useProjects({
     withCounts: true,
   })
   const counts = useSmartCounts()
   const [showArchived, setShowArchived] = useState(false)
-
-  const smart: { to: string; label: string; icon: ReactNode; count?: number; tone: string }[] = [
-    { to: '/lists/today', label: 'Сегодня', icon: <TargetIcon size={19} />, count: counts?.today, tone: 'accent' },
-    { to: '/lists/week', label: '7 дней', icon: <WeekIcon size={19} />, count: counts?.week, tone: 'plain' },
-    { to: '/lists/overdue', label: 'Просрочено', icon: <AlertIcon size={19} />, count: counts?.overdue, tone: 'danger' },
-    { to: '/lists/all', label: 'Все задачи', icon: <LinesIcon size={19} />, count: counts?.all, tone: 'plain' },
-  ]
-  // «Просрочено» скрываем при нуле (раздел 5)
-  const visible = smart.filter((s) => s.tone !== 'danger' || (s.count ?? 0) > 0)
 
   return (
     <div className="screen">
@@ -68,18 +54,6 @@ export function ListsScreen({ theme, onToggleTheme }: Props) {
           </>
         }
       />
-
-      <div className="smart-grid">
-        {visible.map((s) => (
-          <Link key={s.to} to={s.to} className={`smart-card tone-${s.tone}`}>
-            <span className="smart-top">
-              <span className="smart-icon">{s.icon}</span>
-              <span className="smart-count">{s.count ?? '·'}</span>
-            </span>
-            <span className="smart-label">{s.label}</span>
-          </Link>
-        ))}
-      </div>
 
       {error && (
         <button className="error-bar" onClick={() => reload()}>
@@ -113,6 +87,13 @@ export function ListsScreen({ theme, onToggleTheme }: Props) {
           <NewProject onCreate={create} nextColor={PROJECT_COLORS[projects.length % PROJECT_COLORS.length]} />
         </div>
       </section>
+
+      <nav className="lists-shortcuts" aria-label="Общие списки">
+        <Link to="/lists/overdue" className="chip">
+          Просрочено{counts ? ` · ${counts.overdue}` : ''}
+        </Link>
+        <Link to="/lists/all" className="chip">Все задачи</Link>
+      </nav>
 
       {archived.length > 0 && (
         <section className="lists-section">
