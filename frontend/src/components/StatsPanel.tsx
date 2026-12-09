@@ -1,5 +1,5 @@
 import { motion } from 'framer-motion'
-import type { CSSProperties, ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import type { DateStr, Project, StatsSummary, TaskRef } from '../api/types'
 import { useOpenTask } from '../hooks/useOpenTask'
 import { daysBetween, toDateStr } from '../lib/date'
@@ -30,13 +30,16 @@ interface Props {
   error: string | null
   onReload: () => void
   projects: Map<number, Project>
+  activity: ReactNode
 }
 
 const WEEKDAYS_DATIVE = ['понедельникам', 'вторникам', 'средам', 'четвергам', 'пятницам', 'субботам', 'воскресеньям']
 const MAX_LISTS = 6
 
 /** Статистика экрана «Итоги»: период, главная карточка с графиком, плитки и блоки-карточки. */
-export function StatsPanel({ period, onPeriod, data, loading, error, onReload, projects }: Props) {
+export function StatsPanel({ period, onPeriod, data, loading, error, onReload, projects, activity }: Props) {
+  const hasSummary = data && (data.totals.done > 0 || data.totals.created > 0 || data.backlog.active > 0)
+
   return (
     <section className="stats" aria-label="Статистика">
       <div className="period" role="radiogroup" aria-label="период">
@@ -69,7 +72,7 @@ export function StatsPanel({ period, onPeriod, data, loading, error, onReload, p
         <button className="error-bar" role="alert" onClick={onReload}>
           {error ?? 'не удалось загрузить статистику'} · повторить
         </button>
-      ) : data.totals.done === 0 && data.totals.created === 0 && data.backlog.active === 0 ? (
+      ) : !hasSummary ? (
         <div className="stats-card">
           <EmptyState art="chart" title="за этот период пусто" hint="создай или выполни задачу — здесь появятся графики" />
         </div>
@@ -77,6 +80,13 @@ export function StatsPanel({ period, onPeriod, data, loading, error, onReload, p
         // key: при смене периода карточки заново «въезжают»
         <Summary key={period} data={data} period={period} projects={projects} />
       )}
+      <details className="stats-details">
+        <summary className="section-label">Подробнее</summary>
+        <div className="stats-details-content">
+          {hasSummary && !loading && !error && <MetricsDetails data={data} />}
+          {activity}
+        </div>
+      </details>
     </section>
   )
 }
@@ -85,18 +95,10 @@ function Summary({ data, period, projects }: { data: StatsSummary; period: Perio
   const { totals: t, prev } = data
   const vs = periodOf(period).vs
   const days = data.days.length
-  const rate = onTimeRate(t)
-  const prevRate = onTimeRate(prev)
-  const createdRate = percent(t.created_done, t.created)
-  const d = data.weekday
-  const peakDay = peakIndex(d)
-  const peakHour = peakIndex(data.hours)
-  let order = 0
-  const next = () => ({ '--i': order++ }) as CSSProperties
 
   return (
     <>
-      <div className="stats-card hero" style={next()}>
+      <div className="stats-card hero">
         <div className="hero-head">
           <div className="hero-main">
             <span className="sc-kicker">выполнено</span>
@@ -119,15 +121,38 @@ function Summary({ data, period, projects }: { data: StatsSummary; period: Perio
         </div>
 
         <TrendChart buckets={bucketize(data.days, period)} />
+      </div>
 
-        <div className="hero-foot">
+      {data.lists.length > 0 && (
+        <Card title="по спискам">
+          <ListBars rows={listRows(data.lists, projects)} />
+        </Card>
+      )}
+    </>
+  )
+}
+
+function MetricsDetails({ data }: { data: StatsSummary }) {
+  const { totals: t, prev } = data
+  const days = data.days.length
+  const rate = onTimeRate(t)
+  const prevRate = onTimeRate(prev)
+  const createdRate = percent(t.created_done, t.created)
+  const d = data.weekday
+  const peakDay = peakIndex(d)
+  const peakHour = peakIndex(data.hours)
+
+  return (
+    <>
+      <div className="stats-card">
+        <div className="stats-metrics">
           <Metric label="создано" value={String(t.created)} extra={<Delta value={t.created - prev.created} />} />
           <Metric label="из созданных сделано" value={createdRate === null ? '—' : `${createdRate}%`} />
           <Metric label="дней с выполненными" value={`${t.active_days}`} extra={<span className="metric-of">из {days}</span>} />
         </div>
       </div>
 
-      <div className="tiles" style={next()}>
+      <div className="tiles">
         <div className="stats-card tile">
           <Ring value={rate} />
           <div className="tile-body">
@@ -151,14 +176,8 @@ function Summary({ data, period, projects }: { data: StatsSummary; period: Perio
         </div>
       </div>
 
-      {data.lists.length > 0 && (
-        <Card title="по спискам" style={next()}>
-          <ListBars rows={listRows(data.lists, projects)} />
-        </Card>
-      )}
-
       {t.done > 0 && (
-        <Card title="по приоритетам" style={next()}>
+        <Card title="по приоритетам">
           <PrioBar counts={data.by_priority} />
         </Card>
       )}
@@ -167,7 +186,6 @@ function Summary({ data, period, projects }: { data: StatsSummary; period: Perio
         <Card
           title="ритм"
           aside={peakDay >= 0 && peakHour >= 0 ? `чаще по ${WEEKDAYS_DATIVE[peakDay]}, около ${peakHour}:00` : undefined}
-          style={next()}
         >
           <WeekdayColumns values={d} />
           <div className="sc-sub">по часам</div>
@@ -175,14 +193,14 @@ function Summary({ data, period, projects }: { data: StatsSummary; period: Perio
         </Card>
       )}
 
-      <Backlog backlog={data.backlog} today={data.to} style={next()} />
+      <Backlog backlog={data.backlog} today={data.to} />
     </>
   )
 }
 
-function Card({ title, aside, style, children }: { title: string; aside?: ReactNode; style?: CSSProperties; children: ReactNode }) {
+function Card({ title, aside, children }: { title: string; aside?: ReactNode; children: ReactNode }) {
   return (
-    <div className="stats-card" style={style}>
+    <div className="stats-card">
       <div className="sc-head">
         <span className="sc-title">{title}</span>
         {aside && <span className="sc-aside">{aside}</span>}
@@ -234,14 +252,14 @@ function listRows(lists: StatsSummary['lists'], projects: Map<number, Project>):
   ]
 }
 
-function Backlog({ backlog: b, today, style }: { backlog: StatsSummary['backlog']; today: DateStr; style: CSSProperties }) {
+function Backlog({ backlog: b, today }: { backlog: StatsSummary['backlog']; today: DateStr }) {
   const openTask = useOpenTask()
   const delayed = b.delayed.filter((t) => !isHidden(t.id))
   const oldest = b.oldest && !isHidden(b.oldest.id) ? b.oldest : null
   if (b.active === 0) return null
 
   return (
-    <Card title="сейчас в работе" aside={pluralTasks(b.active)} style={style}>
+    <Card title="сейчас в работе" aside={pluralTasks(b.active)}>
       <div className="backlog-grid">
         <Cell value={b.overdue} label="просрочено" tone={b.overdue > 0 ? 'danger' : undefined} />
         <Cell value={b.no_dates} label="без дат" />
